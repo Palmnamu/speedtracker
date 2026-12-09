@@ -239,7 +239,7 @@ test('4b. Health endpoint & anti-spam rate limiting (429 after 5 rapid reports)'
   const health = await fetch(`${BASE_URL}/api/health`).then((r) => r.json());
   assert.equal(health.ok, true);
   assert.equal(health.storage, 'sqlite');
-  assert.equal(health.version, '1.1.0');
+  assert.equal(health.version, '1.2.0');
 
   // Use a dedicated spoofed IP to test sliding-window limit cleanly
   for (let i = 0; i < 5; i++) {
@@ -346,23 +346,34 @@ test('5b. v1.1 hardening: 24/7 server webhooks, auto-quarantine, admin delete & 
   assert.equal(authDel.status, 200);
 });
 
-test('6. Frontend bundle serves cleanly and contains required Sprint 4 HUD hooks', async () => {
-  const [htmlRes, jsRes, cssRes] = await Promise.all([
+test('6. Frontend bundle self-hosts Leaflet, drops Google Fonts & serves dual-language map tiles', async () => {
+  const [htmlRes, jsRes, cssRes, i18nRes, leafJsRes, tileEnRes, tileZhRes] = await Promise.all([
     fetch(`${BASE_URL}/`),
     fetch(`${BASE_URL}/app.js`),
-    fetch(`${BASE_URL}/styles.css`)
+    fetch(`${BASE_URL}/styles.css`),
+    fetch(`${BASE_URL}/i18n.js`),
+    fetch(`${BASE_URL}/vendor/leaflet.js`),
+    fetch(`${BASE_URL}/api/tiles/en/6/53/26`),
+    fetch(`${BASE_URL}/api/tiles/zh/6/53/26`)
   ]);
   assert.equal(htmlRes.status, 200);
   assert.equal(jsRes.status, 200);
   assert.equal(cssRes.status, 200);
+  assert.equal(i18nRes.status, 200);
+  assert.equal(leafJsRes.status, 200);
+  assert.equal(tileEnRes.status, 200);
+  assert.equal(tileZhRes.status, 200);
+  assert.match(tileEnRes.headers.get('content-type') || '', /^image\//);
+  assert.match(tileZhRes.headers.get('content-type') || '', /^image\//);
 
   const html = await htmlRes.text();
   const js = await jsRes.text();
-  assert.ok(html.includes('id="sse-pill"'), 'HTML should include SSE indicator');
-  assert.ok(html.includes('id="input-webhook"'), 'HTML should include webhook config');
-  assert.ok(html.includes('id="btn-sim-alert"'), 'HTML should include test alert button');
-  assert.ok(js.includes("new EventSource('/api/events')"), 'app.js should subscribe to SSE');
-  assert.ok(js.includes("urlParams.get('pin')"), 'app.js should parse ?pin= deep links');
+  assert.ok(!html.includes('fonts.googleapis.com'), 'Must not load blocked Google Fonts');
+  assert.ok(!html.includes('unpkg.com'), 'Must self-host Leaflet without unpkg.com');
+  assert.ok(html.includes('/vendor/leaflet.js'), 'HTML should load self-hosted Leaflet');
+  assert.ok(html.includes('id="btn-lang-toggle"'), 'HTML should include language toggle');
+  assert.ok(js.includes('/api/tiles/${lang}/{z}/{x}/{y}'), 'app.js should use same-origin dual-language tile proxy');
+  assert.ok(js.includes('player.bilibili.com'), 'app.js should support native Bilibili playback');
 });
 
 test('7. Real headless browser E2E: SSE live link, deep-link popup, watchlist & confidence filter', async (t) => {
@@ -444,7 +455,7 @@ test('7. Real headless browser E2E: SSE live link, deep-link popup, watchlist & 
 
     await send('Runtime.enable');
     await send('Page.enable');
-    await send('Page.navigate', { url: `${BASE_URL}/?pin=hz-09-zhiweiguan` });
+    await send('Page.navigate', { url: `${BASE_URL}/?lang=en&pin=hz-09-zhiweiguan` });
 
     let snap = null;
     for (let i = 0; i < 25; i++) {
@@ -497,6 +508,20 @@ test('7. Real headless browser E2E: SSE live link, deep-link popup, watchlist & 
     await new Promise((r) => setTimeout(r, 150));
     const searchCards = await evalJs(`document.querySelectorAll('.sighting-card').length`);
     assert.equal(searchCards, 1, 'Search for Zhiweiguan should narrow feed to 1 matching stop');
+
+    // Test Bilingual EN -> 中文 toggle inside real browser
+    await evalJs(`document.getElementById('btn-lang-toggle')?.click()`);
+    await new Promise((r) => setTimeout(r, 200));
+    const zhState = await evalJs(`({
+      brand: document.getElementById('brand-title-text')?.textContent?.trim(),
+      toggleText: document.getElementById('btn-lang-toggle')?.textContent?.trim(),
+      fixText: document.getElementById('current-fix-text')?.textContent?.trim(),
+      cardLandmark: document.querySelector('.sighting-card .sc-landmark')?.textContent?.trim()
+    })`);
+    assert.equal(zhState.brand, 'SPEEDTRACKER');
+    assert.equal(zhState.toggleText, 'EN');
+    assert.equal(zhState.fixText, '杭州, 中国');
+    assert.match(zhState.cardLandmark, /知味观/);
     assert.equal(runtimeErrors.length, 0, `Expected 0 JS runtime errors, got: ${runtimeErrors.join('; ')}`);
 
     ws.close();

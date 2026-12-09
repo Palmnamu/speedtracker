@@ -20,7 +20,16 @@ function loadVotesMap() {
 
 const urlParams = new URLSearchParams(window.location.search);
 
+function detectInitialLang() {
+  const paramLang = urlParams.get('lang');
+  if (paramLang === 'zh' || paramLang === 'en') return paramLang;
+  const saved = localStorage.getItem('speedtracker_lang');
+  if (saved === 'zh' || saved === 'en') return saved;
+  return (navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en';
+}
+
 const state = {
+  lang: detectInitialLang(),
   data: null,
   minConfidence: Number(urlParams.get('minConf') || 0) || 0,
   searchQuery: '',
@@ -52,17 +61,62 @@ const state = {
   }
 };
 
-// Initialize Leaflet with our signature vivid Dark Street map (keyless OpenStreetMap + dark HUD filter)
+function dict() {
+  const all = window.SPEED_I18N || {};
+  return all[state.lang] || all.en || {};
+}
+
+function t(key, ...args) {
+  const val = dict()[key];
+  if (typeof val === 'function') return val(...args);
+  if (val !== undefined) return val;
+  const fb = (window.SPEED_I18N?.en || {})[key];
+  return typeof fb === 'function' ? fb(...args) : fb ?? key;
+}
+
+function trCountry(name) {
+  if (!name) return '';
+  return dict().countries?.[name] || name;
+}
+
+function trCity(name) {
+  if (!name) return '';
+  return dict().cities?.[name] || name;
+}
+
+function trStop(s) {
+  if (state.lang !== 'zh') return s;
+  const zhStop = window.SPEED_ZH_STOPS?.[s.id];
+  if (!zhStop) return s;
+  return {
+    ...s,
+    landmark: zhStop.landmark || s.landmark,
+    notes: zhStop.notes || s.notes
+  };
+}
+
+// Initialize Leaflet with same-origin dual-language tile proxy (works without VPN in mainland China!)
 const map = L.map('map', {
   center: [30.22, 120.16],
   zoom: 12,
   zoomControl: true
 });
 
-L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-  attribution: '&copy; OpenStreetMap contributors',
-  maxZoom: 19
-}).addTo(map);
+let activeTileLayer = null;
+function mountLanguageTileLayer(lang) {
+  if (activeTileLayer) {
+    map.removeLayer(activeTileLayer);
+  }
+  const attribution =
+    lang === 'zh'
+      ? '&copy; OpenStreetMap contributors'
+      : '&copy; Esri, HERE, Garmin, OpenStreetMap';
+  activeTileLayer = L.tileLayer(`/api/tiles/${lang}/{z}/{x}/{y}`, {
+    attribution,
+    maxZoom: 18
+  }).addTo(map);
+}
+mountLanguageTileLayer(state.lang);
 
 const markersLayer = L.layerGroup().addTo(map);
 const routeLayer = L.layerGroup().addTo(map);
@@ -70,6 +124,10 @@ const markerIndex = new Map();
 
 // DOM elements
 const els = {
+  btnLangToggle: document.getElementById('btn-lang-toggle'),
+  brandTitleText: document.getElementById('brand-title-text'),
+  brandSubText: document.getElementById('brand-sub-text'),
+  lastFixLabel: document.getElementById('last-fix-label'),
   livePill: document.getElementById('live-pill'),
   livePillText: document.getElementById('live-pill-text'),
   currentFixText: document.getElementById('current-fix-text'),
@@ -160,10 +218,13 @@ function escapeHtml(str = '') {
 function formatRelativeTime(iso) {
   if (!iso) return '';
   const diffSec = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
-  if (diffSec < 60) return 'just now';
-  if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
-  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
-  return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  if (diffSec < 60) return t('justNow');
+  if (diffSec < 3600) return t('minsAgo', Math.floor(diffSec / 60));
+  if (diffSec < 86400) return t('hrsAgo', Math.floor(diffSec / 3600));
+  return new Date(iso).toLocaleDateString(state.lang === 'zh' ? 'zh-CN' : undefined, {
+    month: 'short',
+    day: 'numeric'
+  });
 }
 
 function showToast(msg) {
@@ -183,9 +244,40 @@ function extractYoutubeId(url = '') {
   return m ? m[1] : null;
 }
 
+function extractBilibiliBvid(url = '') {
+  if (!url) return null;
+  const m = url.match(/bilibili\.com\/video\/(BV[a-zA-Z0-9]+)/i);
+  return m ? m[1] : null;
+}
+
+function isPlayableMediaUrl(url = '') {
+  return Boolean(extractYoutubeId(url) || extractBilibiliBvid(url));
+}
+
+const BILIBILI_CN_CLIPS = [
+  {
+    id: 'BV1tPCczrEdw',
+    platform: 'bilibili',
+    chip: 'B站 杭州行',
+    chipEn: 'Bilibili HZ',
+    title: '甲亢哥游杭州中国行2026第二天（B站免梯播放）',
+    src: 'BILIBILI · 国内免梯播放',
+    url: 'https://www.bilibili.com/video/BV1tPCczrEdw/'
+  },
+  {
+    id: 'BV1oAkUzXEzb',
+    platform: 'bilibili',
+    chip: 'B站 卤鹅哥三折叠',
+    chipEn: 'Bilibili Unc Gift',
+    title: '甲亢哥重逢卤鹅哥获赠华为三折叠（B站免梯播放）',
+    src: 'BILIBILI · 国内免梯播放',
+    url: 'https://www.bilibili.com/video/BV1oAkUzXEzb/'
+  }
+];
+
 const FALLBACK_PLAYABLE_CLIPS = [
-  { id: 'FWJVFJXMqPU', chip: 'Shanghai VOD', title: 'irl stream in China 🇨🇳 Shanghai', src: 'YOUTUBE VOD · ISHOWSPEED OFFICIAL' },
-  { id: 'Aexw5bQ-ELg', chip: 'HZ Wedding', title: 'iShowSpeed Gets MARRIED In China', src: 'YOUTUBE CLIP · SPEEDY BOYKINS' }
+  { id: 'FWJVFJXMqPU', platform: 'youtube', chip: 'Shanghai VOD', title: 'irl stream in China 🇨🇳 Shanghai', src: 'YOUTUBE VOD · ISHOWSPEED OFFICIAL' },
+  { id: 'Aexw5bQ-ELg', platform: 'youtube', chip: 'HZ Wedding', title: 'iShowSpeed Gets MARRIED In China', src: 'YOUTUBE CLIP · SPEEDY BOYKINS' }
 ];
 
 let activePlayerVideoId = null;
@@ -193,7 +285,13 @@ let playerMode = 'video'; // 'video' | 'waiting'
 
 function getActivePlayableClips() {
   const dynamic = state.data?.telemetry?.playableClips;
-  return Array.isArray(dynamic) && dynamic.length > 0 ? dynamic : FALLBACK_PLAYABLE_CLIPS;
+  const ytList = Array.isArray(dynamic) && dynamic.length > 0 ? dynamic : FALLBACK_PLAYABLE_CLIPS;
+  const biliItems = BILIBILI_CN_CLIPS.map((b) => ({
+    ...b,
+    chip: state.lang === 'zh' ? b.chip : b.chipEn
+  }));
+  // YouTube stays primary default; in Chinese UI put Bilibili right next to Next Stream so non-VPN mainland users can play immediately
+  return state.lang === 'zh' ? [...biliItems, ...ytList] : [...ytList, ...biliItems];
 }
 
 function renderQuickStrip() {
@@ -202,9 +300,11 @@ function renderQuickStrip() {
   if (live && live.videoId && (live.mode === 'live' || live.mode === 'upcoming')) {
     items.push({
       id: live.videoId,
-      chip: live.mode === 'live' ? '🔴 LIVE NOW' : '◷ Next Stream',
+      platform: 'youtube',
+      chip: live.mode === 'live' ? `🔴 ${t('liveNow')}` : (state.lang === 'zh' ? '◷ 下场直播' : '◷ Next Stream'),
       title: live.title || 'IShowSpeed Stream',
       src: live.mode === 'live' ? 'YOUTUBE LIVE · ISHOWSPEED OFFICIAL' : 'WAITING ROOM · ISHOWSPEED OFFICIAL',
+      url: live.videoUrl || `https://www.youtube.com/watch?v=${live.videoId}`,
       isUpcoming: live.mode === 'upcoming'
     });
   }
@@ -227,17 +327,36 @@ function renderQuickStrip() {
     btn.addEventListener('click', () => {
       const item = items.find((x) => x.id === btn.dataset.vid);
       if (item) {
-        openVideoDrawer(
-          `https://www.youtube.com/watch?v=${item.id}`,
-          item.title,
-          item.src
-        );
+        const targetUrl =
+          item.url ||
+          (item.platform === 'bilibili'
+            ? `https://www.bilibili.com/video/${item.id}/`
+            : `https://www.youtube.com/watch?v=${item.id}`);
+        openVideoDrawer(targetUrl, item.title, item.src);
       }
     });
   });
 }
 
 async function openVideoDrawer(url, title = 'IShowSpeed Stream', sourceLabel = 'YOUTUBE · ISHOWSPEED') {
+  // Support native Bilibili playback (works in mainland China with zero VPN!)
+  const bvid = extractBilibiliBvid(url);
+  if (bvid) {
+    activePlayerVideoId = bvid;
+    playerMode = 'video';
+    els.vdSource.textContent = sourceLabel || 'BILIBILI';
+    els.vdTitle.textContent = title;
+    els.vdExternal.href = url;
+    els.vdExternal.textContent = 'B站 ↗';
+    els.vdOvLink.href = url;
+    els.vdOverlay.classList.add('hidden');
+    els.vdIframe.classList.remove('hidden');
+    els.vdIframe.src = `https://player.bilibili.com/player.html?bvid=${encodeURIComponent(bvid)}&page=1&high_quality=1&danmaku=0&autoplay=0`;
+    els.videoDrawer.classList.remove('hidden');
+    renderQuickStrip();
+    return;
+  }
+
   const vid = extractYoutubeId(url);
   if (!vid) {
     if (url) window.open(url, '_blank', 'noopener,noreferrer');
@@ -248,11 +367,11 @@ async function openVideoDrawer(url, title = 'IShowSpeed Stream', sourceLabel = '
   els.vdSource.textContent = sourceLabel;
   els.vdTitle.textContent = title;
   els.vdExternal.href = url;
+  els.vdExternal.textContent = 'YT ↗';
   els.vdOvLink.href = url;
   els.videoDrawer.classList.remove('hidden');
   renderQuickStrip();
 
-  // Check if video is live-offline or embed-restricted before loading iframe
   let check = { playable: true, upcoming: false, status: 'OK' };
   const live = state.data?.telemetry?.live;
   if (live?.mode === 'upcoming' && live.videoId === vid) {
@@ -262,7 +381,7 @@ async function openVideoDrawer(url, title = 'IShowSpeed Stream', sourceLabel = '
       const res = await fetch(`/api/embed-check?v=${encodeURIComponent(vid)}`);
       if (res.ok) check = await res.json();
     } catch {
-      // fall through to iframe
+      // fall through
     }
   }
 
@@ -273,10 +392,10 @@ async function openVideoDrawer(url, title = 'IShowSpeed Stream', sourceLabel = '
     els.vdOverlay.classList.remove('hidden');
     els.vdThumb.src = `https://i.ytimg.com/vi/${encodeURIComponent(vid)}/hqdefault.jpg`;
     els.vdThumb.classList.remove('hidden');
-    els.vdOvBadge.textContent = '◷ WAITING ROOM · STREAM NOT LIVE YET';
-    els.vdOvMain.textContent = els.streamCountdown.textContent || 'SCHEDULED';
-    els.vdOvSub.textContent = 'Live feed starts automatically when Speed goes live — or pick a playable China clip below.';
-    els.vdOvLink.textContent = 'OPEN ON YOUTUBE ↗';
+    els.vdOvBadge.textContent = t('waitingBadge');
+    els.vdOvMain.textContent = els.streamCountdown.textContent || t('scheduled');
+    els.vdOvSub.textContent = t('waitingSub');
+    els.vdOvLink.textContent = t('openOnYt');
     return;
   }
 
@@ -287,10 +406,10 @@ async function openVideoDrawer(url, title = 'IShowSpeed Stream', sourceLabel = '
     els.vdOverlay.classList.remove('hidden');
     els.vdThumb.src = `https://i.ytimg.com/vi/${encodeURIComponent(vid)}/hqdefault.jpg`;
     els.vdThumb.classList.remove('hidden');
-    els.vdOvBadge.textContent = 'YOUTUBE EMBED RESTRICTED ON FULL VOD';
-    els.vdOvMain.textContent = 'WATCH ON YOUTUBE';
-    els.vdOvSub.textContent = 'YouTube restricts external playback for this full VOD. Open it on YouTube or switch to a playable clip below.';
-    els.vdOvLink.textContent = 'WATCH FULL VOD ON YOUTUBE ↗';
+    els.vdOvBadge.textContent = t('restrictedBadge');
+    els.vdOvMain.textContent = t('restrictedMain');
+    els.vdOvSub.textContent = t('restrictedSub');
+    els.vdOvLink.textContent = t('watchFullVod');
     return;
   }
 
@@ -332,8 +451,8 @@ function syncNotifyButtonsUI() {
   if (!els.btnNotifyMe) return;
   els.btnNotifyMe.classList.toggle('btn-notify-armed', state.notifyArmed);
   els.btnNotifyMe.innerHTML = state.notifyArmed
-    ? '🔔 <span class="btn-label">ALERT ARMED</span>'
-    : '🔔 <span class="btn-label">NOTIFY ME</span>';
+    ? `🔔 <span class="btn-label">${escapeHtml(t('alertArmed'))}</span>`
+    : `🔔 <span class="btn-label">${escapeHtml(t('notifyMe'))}</span>`;
 }
 
 async function toggleNotifyAlert() {
@@ -420,7 +539,7 @@ function getTier(conf) {
 function getTierMeta(s, conf, tier) {
   if (tier === 'high') {
     return {
-      label: s.source === 'official_stream' ? 'OFFICIAL STREAM' : 'HIGH CONFIDENCE',
+      label: s.source === 'official_stream' ? t('tierOfficial') : t('tierHigh'),
       color: '#ff2a4b',
       fillClass: 'fill-high',
       badgeClass: 'badge-high',
@@ -429,7 +548,7 @@ function getTierMeta(s, conf, tier) {
   }
   if (tier === 'medium') {
     return {
-      label: s.source === 'social_clip' ? 'CORROBORATED CLIP' : 'MEDIUM CONFIDENCE',
+      label: s.source === 'social_clip' ? t('tierClip') : t('tierMed'),
       color: '#24d2ff',
       fillClass: 'fill-medium',
       badgeClass: 'badge-medium',
@@ -437,7 +556,7 @@ function getTierMeta(s, conf, tier) {
     };
   }
   return {
-    label: s.source === 'rumor' ? 'SPECULATED / RUMOR' : 'UNVERIFIED TIP',
+    label: s.source === 'rumor' ? t('tierRumor') : t('tierUnverified'),
     color: '#ffb020',
     fillClass: 'fill-low',
     badgeClass: 'badge-low',
@@ -452,7 +571,8 @@ function getFilteredSightings(allSightings = []) {
     const tier = getTier(conf);
     if (conf < state.minConfidence || !state.tiers[tier]) return false;
     if (q) {
-      const hay = `${s.city || ''} ${s.country || ''} ${s.landmark || ''} ${s.title || ''} ${s.notes || ''}`.toLowerCase();
+      const locS = trStop(s);
+      const hay = `${s.city || ''} ${trCity(s.city)} ${s.country || ''} ${trCountry(s.country)} ${s.landmark || ''} ${locS.landmark || ''} ${s.title || ''} ${s.notes || ''} ${locS.notes || ''}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -525,12 +645,16 @@ const LABEL_DIRECTIONS = {
 
 function getPinLabelText(s, stepNum) {
   const isCompact = window.innerWidth <= 960;
+  if (state.lang === 'zh' && window.SPEED_ZH_ALIASES?.[s.id]) {
+    return `${stepNum ? `#${stepNum} ` : ''}${window.SPEED_ZH_ALIASES[s.id]}`;
+  }
   const alias = SHORT_LANDMARK_ALIASES[s.id];
-  if (alias) {
+  if (alias && state.lang !== 'zh') {
     return `${stepNum ? `#${stepNum} ` : ''}${alias}`;
   }
-  const raw = (s.landmark || s.title || '').split('(')[0].trim();
-  const maxLen = isCompact ? 13 : 20;
+  const locS = trStop(s);
+  const raw = (locS.landmark || locS.title || '').split(/[（(]/)[0].trim();
+  const maxLen = isCompact ? 11 : 18;
   const trimmed = raw.length > maxLen ? `${raw.slice(0, maxLen - 1)}…` : raw;
   return `${stepNum ? `#${stepNum} ` : ''}${trimmed}`;
 }
@@ -604,19 +728,20 @@ function renderJumpMenu(allSightings, currentFix) {
   const latestCount = currentFix
     ? confirmedSightings.filter((s) => s.city === currentFix.city).length
     : 0;
-  const latestLabel = currentFix ? `◎ Latest: ${currentFix.city} (${latestCount})` : '◎ Latest Stop';
+  const latestLabel = currentFix ? t('latestJump', trCity(currentFix.city), latestCount) : t('latestStop');
 
   const items = [
     { type: 'item', val: 'latest', label: latestLabel, count: latestCount || '' },
-    { type: 'item', val: 'all', label: '🌏 Fit All Stops', count: allSightings.length }
+    { type: 'item', val: 'all', label: t('fitAllStops'), count: allSightings.length }
   ];
 
   for (const [country, cEntry] of countries.entries()) {
     const cityEntries = [...cEntry.cities.entries()].sort((a, b) => b[1] - a[1]);
-    items.push({ type: 'group', label: `${country} (${cEntry.total})` });
-    items.push({ type: 'item', val: `country:${country}`, label: `All ${country}`, count: cEntry.total });
+    const cName = trCountry(country);
+    items.push({ type: 'group', label: `${cName} (${cEntry.total})` });
+    items.push({ type: 'item', val: `country:${country}`, label: t('allCountry', cName), count: cEntry.total });
     for (const [city, cnt] of cityEntries) {
-      items.push({ type: 'item', val: `city:${city}`, label: `📍 ${city}`, count: cnt });
+      items.push({ type: 'item', val: `city:${city}`, label: `📍 ${trCity(city)}`, count: cnt });
     }
   }
 
@@ -645,7 +770,7 @@ function renderJumpMenu(allSightings, currentFix) {
           data-jump-val="${escapeHtml(it.val)}"
           data-jump-label="${escapeHtml(displayLabel)}"
         >
-          <span>${escapeHtml(it.val === 'latest' ? `◎ Latest: ${currentFix?.city || 'Stop'}` : it.label)}</span>
+          <span>${escapeHtml(it.val === 'latest' ? (currentFix ? `◎ ${state.lang === 'zh' ? '最新：' : 'Latest: '}${trCity(currentFix.city)}` : t('latestStop')) : it.label)}</span>
           ${it.count !== '' ? `<span class="hud-menu-count">${it.count}</span>` : ''}
         </button>`;
     })
@@ -702,7 +827,7 @@ function renderMap(data) {
   els.lgCountMed.textContent = `(${medCount})`;
   els.lgCountLow.textContent = `(${lowCount})`;
   renderJumpMenu(allSightings, data.currentFix);
-  els.cfSummary.textContent = `MIN ${state.minConfidence}% · ${visibleSightings.length}/${allSightings.length} PINS`;
+  els.cfSummary.textContent = t('minConfSummary', state.minConfidence, visibleSightings.length, allSightings.length);
 
   // Chronological step numbering for High-confidence official trail
   const highChrono = [...visibleSightings]
@@ -786,6 +911,10 @@ function renderMap(data) {
       zIndexOffset: isLatest ? 900 : tier === 'high' ? 400 + (stepNum || 0) * 10 : tier === 'medium' ? 200 : 50
     }).addTo(markersLayer);
 
+    const locS = trStop(s);
+    const displayCity = trCity(s.city);
+    const displayCountry = trCountry(s.country);
+
     // Rich hover tooltip with Confidence % & progress bar (or compact balanced alias when LABELS is ON)
     if (state.showPinLabels && tier === 'high' && !isFutureMarker) {
       const place = getPinLabelPlacement(s, stepNum);
@@ -798,12 +927,12 @@ function renderMap(data) {
     } else {
       const tooltipHtml = `
         <div class="tt-head">
-          <span class="${meta.ttClass}">${conf}% CONFIDENCE</span>
-          <span style="color: var(--muted)">${meta.label}</span>
+          <span class="${meta.ttClass}">${conf}${escapeHtml(t('confLong'))}</span>
+          <span style="color: var(--muted)">${escapeHtml(meta.label)}</span>
         </div>
         <div class="tt-bar"><div class="tt-bar-fill ${meta.fillClass}" style="width: ${conf}%"></div></div>
-        <div class="tt-title">${stepNum ? `#${stepNum} · ` : ''}${escapeHtml(s.landmark || s.title)}</div>
-        <div class="tt-sub">${escapeHtml(s.city)}, ${escapeHtml(s.country)} · ${escapeHtml(formatRelativeTime(s.timestamp))}</div>
+        <div class="tt-title">${stepNum ? `#${stepNum} · ` : ''}${escapeHtml(locS.landmark || locS.title)}</div>
+        <div class="tt-sub">${escapeHtml(displayCity)}, ${escapeHtml(displayCountry)} · ${escapeHtml(formatRelativeTime(s.timestamp))}</div>
       `;
 
       marker.bindTooltip(tooltipHtml, {
@@ -813,26 +942,30 @@ function renderMap(data) {
       });
     }
 
-    const hasYt = Boolean(extractYoutubeId(s.proofUrl || ''));
+    const hasMedia = isPlayableMediaUrl(s.proofUrl || '');
     const safeUrlArg = JSON.stringify(s.proofUrl || '');
-    const safeTitleArg = JSON.stringify(s.landmark || s.title || 'IShowSpeed Clip');
-    const safeSrcArg = JSON.stringify(`YOUTUBE · ${(s.reporter || 'ISHOWSPEED').toUpperCase()}`);
+    const safeTitleArg = JSON.stringify(locS.landmark || locS.title || 'IShowSpeed Clip');
+    const safeSrcArg = JSON.stringify(
+      extractBilibiliBvid(s.proofUrl || '')
+        ? 'BILIBILI'
+        : `YOUTUBE · ${(s.reporter || 'ISHOWSPEED').toUpperCase()}`
+    );
 
     const popupHtml = `
-      <div class="popup-title">${stepNum ? `#${stepNum} · ` : ''}${escapeHtml(s.landmark || s.title)}</div>
-      <div class="popup-sub">${conf}% CONF (${meta.label}) · ${escapeHtml(s.city)}, ${escapeHtml(s.country)}</div>
-      <div class="popup-notes">${escapeHtml(s.notes || '')}</div>
+      <div class="popup-title">${stepNum ? `#${stepNum} · ` : ''}${escapeHtml(locS.landmark || locS.title)}</div>
+      <div class="popup-sub">${conf}${escapeHtml(t('confSuffix'))} (${escapeHtml(meta.label)}) · ${escapeHtml(displayCity)}, ${escapeHtml(displayCountry)}</div>
+      <div class="popup-notes">${escapeHtml(locS.notes || '')}</div>
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
         ${
-          hasYt
-            ? `<button class="btn-watch-inline" onclick='window.openSpeedVideo(${escapeHtml(safeUrlArg)}, ${escapeHtml(safeTitleArg)}, ${escapeHtml(safeSrcArg)})'>▶ PLAY</button>`
+          hasMedia
+            ? `<button class="btn-watch-inline" onclick='window.openSpeedVideo(${escapeHtml(safeUrlArg)}, ${escapeHtml(safeTitleArg)}, ${escapeHtml(safeSrcArg)})'>${escapeHtml(t('play'))}</button>`
             : ''
         }
-        <button class="btn-share-pin" onclick='window.copySpeedPinLink(${escapeHtml(JSON.stringify(s.id))})' title="Copy direct link to this pin">🔗 SHARE</button>
+        <button class="btn-share-pin" onclick='window.copySpeedPinLink(${escapeHtml(JSON.stringify(s.id))})' title="Copy direct link">🔗</button>
         ${
           s.proofUrl
-            ? `<a class="popup-link" href="${escapeHtml(s.proofUrl)}" target="_blank" rel="noopener noreferrer">SOURCE ↗</a>`
-            : `<span style="font-family: var(--font-mono); font-size: 0.66rem; color: var(--amber)">Unverified tip</span>`
+            ? `<a class="popup-link" href="${escapeHtml(s.proofUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(t('sourceLink'))}</a>`
+            : `<span style="font-family: var(--font-mono); font-size: 0.66rem; color: var(--amber)">${escapeHtml(t('unverifiedTipHint'))}</span>`
         }
       </div>
     `;
@@ -902,55 +1035,54 @@ function renderTelemetry(data) {
   els.livePill.classList.remove('status-live', 'status-upcoming', 'status-offline');
   if (live.mode === 'live') {
     els.livePill.classList.add('status-live');
-    const viewers = live.concurrentViewers ? ` · ${live.concurrentViewers.toLocaleString()} VIEWERS` : '';
-    els.livePillText.textContent = `LIVE NOW${viewers}`;
+    const viewers = live.concurrentViewers ? ` · ${live.concurrentViewers.toLocaleString()} ${t('viewers')}` : '';
+    els.livePillText.textContent = `${t('liveNow')}${viewers}`;
 
     els.streamBanner.classList.remove('hidden');
-    els.streamBannerTag.textContent = '● LIVE RIGHT NOW';
+    els.streamBannerTag.textContent = t('liveRightNow');
     els.streamBannerTag.classList.add('tag-live');
     els.streamCountdown.textContent = live.concurrentViewers
-      ? `${live.concurrentViewers.toLocaleString()} watching`
-      : 'ON AIR';
+      ? `${live.concurrentViewers.toLocaleString()} ${t('watching')}`
+      : t('onAir');
     els.streamBannerTitle.textContent = live.title || 'IShowSpeed Live Stream';
     els.streamBannerLink.href = live.videoUrl || 'https://www.youtube.com/@IShowSpeed/live';
 
-    // Fire armed live alert once per live videoId
     if (state.notifyArmed && live.videoId && state.notifiedLiveVideoId !== live.videoId) {
       state.notifiedLiveVideoId = live.videoId;
       playRadarPing();
-      showToast(`🔴 ISHOWSPEED IS LIVE: ${live.title || 'Stream started!'}`);
+      showToast(`🔴 ${t('liveNow')}: ${live.title || 'Stream started!'}`);
       if ('Notification' in window && Notification.permission === 'granted') {
-        new Notification('🔴 IShowSpeed is LIVE NOW!', {
-          body: live.title || 'Click SpeedTracker to watch & track live.'
+        new Notification(`🔴 IShowSpeed ${t('liveNow')}!`, {
+          body: live.title || 'Live IRL stream started on YouTube.'
         });
       }
     }
   } else if (live.mode === 'upcoming') {
     els.livePill.classList.add('status-upcoming');
-    els.livePillText.textContent = 'NEXT STREAM SCHEDULED';
+    els.livePillText.textContent = t('nextStreamScheduled');
 
     els.streamBanner.classList.remove('hidden');
-    els.streamBannerTag.textContent = '◷ UPCOMING STREAM';
+    els.streamBannerTag.textContent = t('upcomingStream');
     els.streamBannerTag.classList.remove('tag-live');
     if (live.scheduledStartUnix) {
       updateCountdown(live.scheduledStartUnix);
     } else {
-      els.streamCountdown.textContent = 'SCHEDULED';
+      els.streamCountdown.textContent = t('scheduled');
     }
     els.streamBannerTitle.textContent = live.title || 'Upcoming IShowSpeed Stream';
     els.streamBannerLink.href = live.videoUrl || 'https://www.youtube.com/@IShowSpeed/live';
   } else {
     els.livePill.classList.add('status-offline');
-    els.livePillText.textContent = 'OFFLINE // STANDBY';
+    els.livePillText.textContent = t('offlineStandby');
     els.streamBanner.classList.add('hidden');
     clearInterval(state.countdownTimer);
   }
 
   // Current fix
   if (currentFix) {
-    els.currentFixText.textContent = `${currentFix.city}, ${currentFix.country}`;
+    els.currentFixText.textContent = `${trCity(currentFix.city)}, ${trCountry(currentFix.country)}`;
   } else {
-    els.currentFixText.textContent = 'No fix yet';
+    els.currentFixText.textContent = t('noFix');
   }
 
   // Telemetry tab details & multi-source feed health
@@ -1008,8 +1140,14 @@ function formatDayGroupLabel(iso) {
   if (Number.isNaN(d.getTime())) return 'UNKNOWN DATE';
   const today = new Date();
   const isToday = d.toDateString() === today.toDateString();
-  const label = d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }).toUpperCase();
-  return isToday ? `TODAY · ${label}` : label;
+  const label = d
+    .toLocaleDateString(state.lang === 'zh' ? 'zh-CN' : undefined, {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric'
+    })
+    .toUpperCase();
+  return isToday ? `${t('todayPrefix')} · ${label}` : label;
 }
 
 function renderSightings(data) {
@@ -1017,8 +1155,7 @@ function renderSightings(data) {
   const filtered = getFilteredSightings(all);
 
   if (filtered.length === 0) {
-    els.sightingsList.innerHTML =
-      '<div class="telemetry-card"><div class="t-val">No data points match the current search / confidence filter.</div></div>';
+    els.sightingsList.innerHTML = `<div class="telemetry-card"><div class="t-val">${escapeHtml(t('noMatchingData'))}</div></div>`;
     return;
   }
 
@@ -1033,41 +1170,42 @@ function renderSightings(data) {
   const htmlParts = [];
   for (const [dayLabel, items] of dayGroups.entries()) {
     htmlParts.push(
-      `<div class="feed-day-header"><span>${escapeHtml(dayLabel)}</span><span class="feed-day-count">${items.length} ${items.length === 1 ? 'STOP' : 'STOPS'}</span></div>`
+      `<div class="feed-day-header"><span>${escapeHtml(dayLabel)}</span><span class="feed-day-count">${items.length} ${items.length === 1 ? t('stopSingular') : t('stopPlural')}</span></div>`
     );
     for (const s of items) {
       const conf = getConfidence(s);
       const tier = getTier(conf);
       const meta = getTierMeta(s, conf, tier);
+      const locS = trStop(s);
 
       htmlParts.push(`
         <article class="sighting-card tier-${tier}" data-id="${escapeHtml(s.id)}">
           <div class="sc-top">
             <div class="sc-badges">
-              <span class="sc-badge ${meta.badgeClass}">${meta.label}</span>
-              <span class="sc-conf-pill">${conf}% CONF</span>
-              ${s.stale ? '<span class="sc-badge badge-stale">STALE</span>' : ''}
+              <span class="sc-badge ${meta.badgeClass}">${escapeHtml(meta.label)}</span>
+              <span class="sc-conf-pill">${conf}${escapeHtml(t('confSuffix'))}</span>
+              ${s.stale ? `<span class="sc-badge badge-stale">${escapeHtml(t('staleBadge'))}</span>` : ''}
             </div>
             <span class="sc-time">${escapeHtml(formatRelativeTime(s.timestamp))}</span>
           </div>
           <div class="sc-conf-bar">
             <div class="sc-conf-fill ${meta.fillClass}" style="width: ${conf}%"></div>
           </div>
-          <div class="sc-loc">${escapeHtml(s.city)}, ${escapeHtml(s.country)}</div>
-          <div class="sc-landmark">${escapeHtml(s.landmark || s.title)}</div>
-          ${s.notes ? `<div class="sc-notes">${escapeHtml(s.notes)}</div>` : ''}
+          <div class="sc-loc">${escapeHtml(trCity(s.city))}, ${escapeHtml(trCountry(s.country))}</div>
+          <div class="sc-landmark">${escapeHtml(locS.landmark || locS.title)}</div>
+          ${locS.notes ? `<div class="sc-notes">${escapeHtml(locS.notes)}</div>` : ''}
           <div class="sc-footer">
             <span style="display:flex;align-items:center;gap:6px">
               ${
-                extractYoutubeId(s.proofUrl || '')
-                  ? `<button class="btn-watch-inline" data-watch-url="${escapeHtml(s.proofUrl)}" data-watch-title="${escapeHtml(s.landmark || s.title)}" data-watch-src="YOUTUBE · ${escapeHtml(s.reporter || 'ISHOWSPEED')}">▶ PLAY</button>`
+                isPlayableMediaUrl(s.proofUrl || '')
+                  ? `<button class="btn-watch-inline" data-watch-url="${escapeHtml(s.proofUrl)}" data-watch-title="${escapeHtml(locS.landmark || locS.title)}" data-watch-src="${extractBilibiliBvid(s.proofUrl || '') ? 'BILIBILI' : `YOUTUBE · ${escapeHtml(s.reporter || 'ISHOWSPEED')}`}">${escapeHtml(t('play'))}</button>`
                   : ''
               }
-              <button class="btn-share-pin" data-share-id="${escapeHtml(s.id)}" title="Copy share link to this stop">🔗</button>
+              <button class="btn-share-pin" data-share-id="${escapeHtml(s.id)}" title="Copy share link">🔗</button>
               ${
                 s.proofUrl
-                  ? `<a class="sc-proof" href="${escapeHtml(s.proofUrl)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">SOURCE ↗</a>`
-                  : `<span style="color: var(--muted)">by ${escapeHtml(s.reporter || 'Spotter')}</span>`
+                  ? `<a class="sc-proof" href="${escapeHtml(s.proofUrl)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">${escapeHtml(t('sourceLink'))}</a>`
+                  : `<span style="color: var(--muted)">${escapeHtml(t('bySpotter', s.reporter || 'Spotter'))}</span>`
               }
             </span>
             <div class="vote-pill" onclick="event.stopPropagation()">
@@ -1075,13 +1213,13 @@ function renderSightings(data) {
                 class="btn-vote btn-vote-up ${state.votesMap[s.id] === 'up' ? 'active' : ''}"
                 data-vote-id="${escapeHtml(s.id)}"
                 data-vote-dir="up"
-                title="Confirm sighting (raises credibility)"
+                title="Confirm"
               >▲ ${s.confirmations || 1}</button>
               <button
                 class="btn-vote btn-vote-down ${state.votesMap[s.id] === 'down' ? 'active' : ''}"
                 data-vote-id="${escapeHtml(s.id)}"
                 data-vote-dir="down"
-                title="Dispute / mark fake (reduces credibility)"
+                title="Dispute"
               >▼ ${s.downvotes || 0}</button>
             </div>
           </div>
@@ -1163,26 +1301,27 @@ function renderTour(data) {
   const pct = Math.round((tp.visitedCount / tp.totalCount) * 100);
   els.tourCountBadge.textContent = `${tp.visitedCount}/${tp.totalCount}`;
   els.tourProgressFill.style.width = `${pct}%`;
-  els.tourProgressLabel.textContent = `${tp.visitedCount} of ${tp.totalCount} countries confirmed (${pct}%)`;
+  els.tourProgressLabel.textContent = t('tourProgress', tp.visitedCount, tp.totalCount, pct);
   if (els.watchlistCountPill) {
-    els.watchlistCountPill.textContent = `🔔 ${state.watchlist.length} WATCHED`;
+    els.watchlistCountPill.textContent = t('watchedPill', state.watchlist.length);
   }
 
   els.tourGrid.innerHTML = tp.countries
     .map((c) => {
       const watched = state.watchlist.includes(c.code);
+      const displayName = trCountry(c.name);
       return `
       <div class="tour-country ${c.visited ? 'visited' : ''}" data-lat="${c.lat}" data-lng="${c.lng}" data-zoom="${c.zoom}">
         <div class="tour-country-top">
-          <div class="tc-name">${c.flag} ${escapeHtml(c.name)}</div>
+          <div class="tc-name">${c.flag} ${escapeHtml(displayName)}</div>
           <button
             class="btn-watch-country ${watched ? 'watched' : ''}"
             data-watch-code="${escapeHtml(c.code)}"
-            data-watch-name="${escapeHtml(c.name)}"
-            title="${watched ? 'Remove arrival alert' : 'Alert me when Speed arrives in ' + escapeHtml(c.name)}"
+            data-watch-name="${escapeHtml(displayName)}"
+            title="${escapeHtml(displayName)}"
           >${watched ? '🔔' : '🔕'}</button>
         </div>
-        <div class="tc-meta">${c.visited ? `✓ ${escapeHtml(c.lastCity)}` : watched ? 'ALERT ARMED' : 'PENDING'}</div>
+        <div class="tc-meta">${c.visited ? `✓ ${escapeHtml(trCity(c.lastCity))}` : watched ? t('alertArmedMeta') : t('pending')}</div>
       </div>`;
     })
     .join('');
@@ -1224,7 +1363,7 @@ function renderTour(data) {
 
 async function loadStatus(forceRefresh = false) {
   els.btnScan.disabled = true;
-  els.btnScan.innerHTML = '⟳ <span class="btn-label">SCANNING...</span>';
+  els.btnScan.innerHTML = `⟳ <span class="btn-label">${escapeHtml(t('scanning'))}</span>`;
   try {
     const res = await fetch(`/api/status${forceRefresh ? '?refresh=1' : ''}`);
     if (!res.ok) throw new Error('Failed to load telemetry');
@@ -1241,7 +1380,7 @@ async function loadStatus(forceRefresh = false) {
     showToast(`Scan error: ${err.message}`);
   } finally {
     els.btnScan.disabled = false;
-    els.btnScan.innerHTML = '⟳ <span class="btn-label">SCAN NOW</span>';
+    els.btnScan.innerHTML = `⟳ <span class="btn-label">${escapeHtml(t('scanNow'))}</span>`;
   }
 }
 
@@ -1998,7 +2137,140 @@ if (btnMobileSheet) {
   btnMobileSheet.addEventListener('pointercancel', endSheetDrag);
 }
 
+function applyLanguageToStaticDom() {
+  document.documentElement.lang = state.lang === 'zh' ? 'zh-CN' : 'en';
+  document.title = state.lang === 'zh' ? 'SPEEDTRACKER // 甲亢哥公开直播雷达' : 'SPEEDTRACKER // Public IRL Radar';
+
+  if (els.btnLangToggle) els.btnLangToggle.textContent = state.lang === 'zh' ? 'EN' : '中文';
+  if (els.brandTitleText) els.brandTitleText.textContent = t('brandTitle');
+  if (els.brandSubText) els.brandSubText.textContent = t('brandSub');
+  if (els.lastFixLabel) els.lastFixLabel.textContent = t('lastFixLabel');
+
+  // Topbar buttons
+  syncNotifyButtonsUI();
+  if (els.btnScan && !els.btnScan.disabled) {
+    els.btnScan.innerHTML = `⟳ <span class="btn-label">${escapeHtml(t('scanNow'))}</span>`;
+  }
+  if (els.btnReport) {
+    els.btnReport.innerHTML = `+ <span class="btn-label-short">${escapeHtml(t('reportShort'))}</span><span class="btn-label-full">${escapeHtml(t('reportFull'))}</span>`;
+  }
+
+  // Map chrome
+  const safeSpan = document.querySelector('.hud-chip-safe span:last-child');
+  if (safeSpan) safeSpan.textContent = t('safetyBlurChip');
+  const pinBannerSpan = document.querySelector('#pin-pick-banner span');
+  if (pinBannerSpan) pinBannerSpan.textContent = t('pinPickBanner');
+  if (els.btnCancelPick) els.btnCancelPick.textContent = t('cancel');
+  if (els.btnReplayToggle) els.btnReplayToggle.textContent = state.replay.active ? t('exitReplay') : t('replay');
+  if (els.btnToggleLabels) els.btnToggleLabels.textContent = t('labels');
+  if (els.btnOpenPlayer) els.btnOpenPlayer.textContent = t('openPlayer');
+
+  // Legend labels (preserve count spans)
+  const lgHigh = document.querySelector('.lg-toggle[data-tier="high"]');
+  const lgMed = document.querySelector('.lg-toggle[data-tier="medium"]');
+  const lgLow = document.querySelector('.lg-toggle[data-tier="low"]');
+  if (lgHigh) lgHigh.innerHTML = `<i class="lg-dot lg-high"></i> ${escapeHtml(t('highTier'))} <span id="lg-count-high">${els.lgCountHigh?.textContent || '(0)'}</span>`;
+  if (lgMed) lgMed.innerHTML = `<i class="lg-dot lg-med"></i> ${escapeHtml(t('medTier'))} <span id="lg-count-med">${els.lgCountMed?.textContent || '(0)'}</span>`;
+  if (lgLow) lgLow.innerHTML = `<i class="lg-dot lg-low"></i> ${escapeHtml(t('lowTier'))} <span id="lg-count-low">${els.lgCountLow?.textContent || '(0)'}</span>`;
+  els.lgCountHigh = document.getElementById('lg-count-high');
+  els.lgCountMed = document.getElementById('lg-count-med');
+  els.lgCountLow = document.getElementById('lg-count-low');
+
+  // Tabs
+  const tabFeedBtn = document.querySelector('.tab[data-tab="feed"]');
+  const tabTourBtn = document.querySelector('.tab[data-tab="tour"]');
+  const tabTelBtn = document.querySelector('.tab[data-tab="telemetry"]');
+  if (tabFeedBtn) tabFeedBtn.textContent = t('tabSightings');
+  if (tabTourBtn) {
+    const badgeVal = els.tourCountBadge?.textContent || '0/13';
+    tabTourBtn.innerHTML = `${escapeHtml(t('tabTour'))} <span id="tour-count-badge">${escapeHtml(badgeVal)}</span>`;
+    els.tourCountBadge = document.getElementById('tour-count-badge');
+  }
+  if (tabTelBtn) tabTelBtn.textContent = t('tabTelemetry');
+
+  const mobileLabel = document.getElementById('mobile-sheet-label');
+  if (mobileLabel) mobileLabel.textContent = t('dragResize');
+
+  // Feed filters & search
+  if (els.feedSearch) els.feedSearch.placeholder = t('searchPlaceholder');
+  const cfTitle = document.querySelector('.cf-title');
+  if (cfTitle) cfTitle.textContent = t('confFilterTitle');
+  const pAll = document.querySelector('.filter-chip[data-preset="all"]');
+  const pHigh = document.querySelector('.filter-chip[data-preset="high"]');
+  const pMed = document.querySelector('.filter-chip[data-preset="medium"]');
+  const pLow = document.querySelector('.filter-chip[data-preset="low"]');
+  if (pAll) pAll.textContent = t('filterAll');
+  if (pHigh) pHigh.textContent = t('filterHigh');
+  if (pMed) pMed.textContent = t('filterMed');
+  if (pLow) pLow.textContent = t('filterLow');
+
+  // Tour header
+  const tourTitle = document.querySelector('.tour-title');
+  const tourHint = document.querySelector('.tour-hint');
+  if (tourTitle) tourTitle.textContent = t('tourTitle');
+  if (tourHint) tourHint.textContent = t('tourHint');
+
+  // Telemetry labels
+  const elSrc = document.getElementById('label-signal-sources');
+  const elCn = document.getElementById('label-official-cn');
+  const elScan = document.getElementById('label-last-scan');
+  if (elSrc) elSrc.textContent = t('signalSourcesLabel');
+  if (elCn) elCn.textContent = t('officialCnSourceLabel');
+  if (elScan) elScan.textContent = t('lastScanLabel');
+  if (els.btnSimAlert) els.btnSimAlert.textContent = t('testAlertBtn');
+  if (els.btnSaveWebhook) els.btnSaveWebhook.textContent = t('saveBtn');
+  if (els.btnTestWebhook) els.btnTestWebhook.textContent = t('pingBtn');
+  if (els.webhookStatus && !els.webhookStatus.textContent.startsWith('✓') && !els.webhookStatus.textContent.startsWith('⚠')) {
+    els.webhookStatus.textContent = t('webhookHint');
+  }
+  const policyUl = document.querySelector('.policy-list');
+  if (policyUl && Array.isArray(t('policyItems'))) {
+    policyUl.innerHTML = t('policyItems').map((li) => `<li>${li}</li>`).join('');
+  }
+
+  // Report modal
+  const mTitle = document.getElementById('modal-title');
+  const sCallout = document.querySelector('.safety-callout');
+  if (mTitle) mTitle.textContent = t('reportModalTitle');
+  if (sCallout) sCallout.innerHTML = t('safetyCallout');
+  const inCity = document.getElementById('input-city');
+  const inLm = document.getElementById('input-landmark');
+  const inProof = document.getElementById('input-proof');
+  const inRep = document.getElementById('input-reporter');
+  const inNotes = document.getElementById('input-notes');
+  if (inCity) inCity.placeholder = t('cityPlaceholder');
+  if (inLm) inLm.placeholder = t('landmarkPlaceholder');
+  if (inProof) inProof.placeholder = t('proofPlaceholder');
+  if (inRep) inRep.placeholder = t('handlePlaceholder');
+  if (inNotes) inNotes.placeholder = t('detailsPlaceholder');
+  const subBtn = document.getElementById('btn-submit-report');
+  if (subBtn) subBtn.textContent = t('transmitBtn');
+  if (els.btnCancelModal) els.btnCancelModal.textContent = t('cancel');
+  if (els.btnPickMap) els.btnPickMap.textContent = t('pickOnMap');
+}
+
+function setLanguage(nextLang) {
+  state.lang = nextLang === 'zh' ? 'zh' : 'en';
+  localStorage.setItem('speedtracker_lang', state.lang);
+  mountLanguageTileLayer(state.lang);
+  applyLanguageToStaticDom();
+  if (state.data) {
+    renderTelemetry(state.data);
+    renderMap(state.data);
+    renderSightings(state.data);
+    renderTour(state.data);
+    renderQuickStrip();
+  }
+}
+
+if (els.btnLangToggle) {
+  els.btnLangToggle.addEventListener('click', () => {
+    setLanguage(state.lang === 'zh' ? 'en' : 'zh');
+  });
+}
+
 // Boot
+applyLanguageToStaticDom();
 syncFilterControlsUI();
 loadLocationsDatalist();
 loadStatus(false);

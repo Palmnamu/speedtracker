@@ -305,6 +305,41 @@ async function geocodeCityWithFallback(cityQuery) {
   return curated;
 }
 
+const tileCache = new Map();
+
+async function fetchMapTile(lang, z, x, y) {
+  const key = `${lang}:${z}:${x}:${y}`;
+  const cached = tileCache.get(key);
+  if (cached) return cached;
+
+  const esriUrl = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${z}/${y}/${x}`;
+  const osmUrl = `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
+  const candidates = lang === 'zh' ? [osmUrl, esriUrl] : [esriUrl, osmUrl];
+
+  for (const tileUrl of candidates) {
+    try {
+      const r = await fetch(tileUrl, {
+        headers: { 'user-agent': 'SpeedTracker/1.2 (https://whereisspeed.pages.dev)' },
+        signal: AbortSignal.timeout(7_000)
+      });
+      if (r.ok) {
+        const buf = Buffer.from(await r.arrayBuffer());
+        const contentType = r.headers.get('content-type') || 'image/png';
+        const entry = { buf, contentType };
+        if (tileCache.size >= 400) {
+          const firstKey = tileCache.keys().next().value;
+          tileCache.delete(firstKey);
+        }
+        tileCache.set(key, entry);
+        return entry;
+      }
+    } catch {
+      // try fallback
+    }
+  }
+  return null;
+}
+
 const SECURITY_HEADERS = {
   'x-content-type-options': 'nosniff',
   'x-frame-options': 'SAMEORIGIN',
@@ -867,7 +902,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && pathname === '/api/health') {
       return sendJson(res, 200, {
         ok: true,
-        version: '1.1.0',
+        version: '1.2.0',
         startedAt: STARTED_AT,
         uptimeSec: Math.round(process.uptime()),
         sightingsCount: store.count(),
@@ -875,6 +910,32 @@ const server = http.createServer(async (req, res) => {
         webhooksCount: store.listWebhooks().length,
         storage: 'sqlite'
       });
+    }
+
+    const tileMatch = pathname.match(/^\/api\/tiles\/(en|zh)\/(\d{1,2})\/(\d+)\/(\d+)$/);
+    if (req.method === 'GET' && tileMatch) {
+      const [, lang, zStr, xStr, yStr] = tileMatch;
+      const z = Number(zStr);
+      const x = Number(xStr);
+      const y = Number(yStr);
+      if (z < 0 || z > 19 || x < 0 || y < 0 || x >= 2 ** z || y >= 2 ** z) {
+        res.writeHead(400);
+        res.end('Invalid tile coordinates');
+        return;
+      }
+      const tile = await fetchMapTile(lang, z, x, y);
+      if (!tile) {
+        res.writeHead(502);
+        res.end('Tile unavailable');
+        return;
+      }
+      res.writeHead(200, {
+        ...SECURITY_HEADERS,
+        'content-type': tile.contentType,
+        'cache-control': 'public, max-age=86400'
+      });
+      res.end(tile.buf);
+      return;
     }
 
     if (req.method === 'POST' && pathname === '/api/webhooks') {

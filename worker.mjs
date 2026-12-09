@@ -745,12 +745,58 @@ export default {
         const hooks = await db.prepare('SELECT COUNT(*) AS cnt FROM webhooks').first();
         return jsonResponse({
           ok: true,
-          version: '1.1.0',
+          version: '1.2.0',
           runtime: 'cloudflare-workers',
           storage: 'd1',
           sightingsCount: cnt?.cnt || 0,
           webhooksCount: hooks?.cnt || 0
         });
+      }
+
+      // Edge-cached same-origin dual-language map tile proxy (en = Esri English streets, zh = native Chinese OSM + fallback)
+      const tileMatch = pathname.match(/^\/api\/tiles\/(en|zh)\/(\d{1,2})\/(\d+)\/(\d+)$/);
+      if (request.method === 'GET' && tileMatch) {
+        const [, lang, zStr, xStr, yStr] = tileMatch;
+        const z = Number(zStr);
+        const x = Number(xStr);
+        const y = Number(yStr);
+        if (z < 0 || z > 19 || x < 0 || y < 0 || x >= 2 ** z || y >= 2 ** z) {
+          return new Response('Invalid tile coordinates', { status: 400 });
+        }
+
+        const cache = typeof caches !== 'undefined' ? caches.default : null;
+        const cacheKey = new Request(`https://tiles.speedtracker.internal/${lang}/${z}/${x}/${y}`);
+        if (cache) {
+          const hit = await cache.match(cacheKey);
+          if (hit) return hit;
+        }
+
+        const esriUrl = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${z}/${y}/${x}`;
+        const osmUrl = `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
+        const candidates = lang === 'zh' ? [osmUrl, esriUrl] : [esriUrl, osmUrl];
+
+        for (const tileUrl of candidates) {
+          try {
+            const upstream = await fetch(tileUrl, {
+              headers: { 'user-agent': 'SpeedTracker/1.2 (https://whereisspeed.pages.dev)' }
+            });
+            if (upstream.ok) {
+              const resp = new Response(upstream.body, {
+                status: 200,
+                headers: {
+                  ...SECURITY_HEADERS,
+                  'content-type': upstream.headers.get('content-type') || 'image/png',
+                  'cache-control': 'public, max-age=86400'
+                }
+              });
+              if (cache) ctx.waitUntil(cache.put(cacheKey, resp.clone()));
+              return resp;
+            }
+          } catch {
+            // try fallback
+          }
+        }
+        return new Response('Tile unavailable', { status: 502 });
       }
 
       // Inform frontend that Edge uses fast 15s polling instead of long-lived SSE

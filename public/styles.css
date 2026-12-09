@@ -11,8 +11,8 @@
   --amber: #ffb020;
   --cyan: #24d2ff;
   --green: #22e58b;
-  --font-hud: 'Chakra Petch', system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --font-hud: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'SF Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --panel-width: 460px;
 }
 
@@ -125,6 +125,49 @@ html, body {
   font-size: 0.65rem;
   color: var(--muted);
   letter-spacing: 0.06em;
+}
+
+.topbar-mid {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.btn-lang {
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 6px;
+  background: rgba(36, 210, 255, 0.1);
+  border: 1px solid rgba(36, 210, 255, 0.42);
+  color: var(--cyan);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: all 0.15s ease;
+}
+.btn-lang:hover {
+  background: rgba(36, 210, 255, 0.22);
+  color: #fff;
+}
+
+.cn-source-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+  margin-bottom: 6px;
+}
+.health-bili {
+  color: #fb7299;
+  border-color: rgba(251, 114, 153, 0.4);
+  text-decoration: none;
+}
+.health-bili:hover {
+  background: rgba(251, 114, 153, 0.16);
 }
 
 .telemetry-strip {
@@ -285,9 +328,14 @@ html, body {
   width: 100%;
   height: 100%;
   z-index: 1;
+  background: #07090d;
 }
 
-/* Signature enriched Dark Street Map (vivid OSM dark mode) */
+.leaflet-container {
+  background: #07090d !important;
+}
+
+/* Signature enriched Dark Street Map (vivid dark HUD filter on both EN & ZH tiles) */
 #map .leaflet-tile-pane {
   filter: invert(100%) hue-rotate(180deg) brightness(93%) contrast(98%) saturate(110%);
 }
@@ -1913,8 +1961,18 @@ html, body {
   }
   .topbar-main {
     padding: 0;
-    flex: 0 1 auto;
+    flex: 1 1 auto;
+    justify-content: flex-start;
+    gap: 8px;
     min-width: 0;
+  }
+  .topbar-mid {
+    gap: 6px;
+  }
+  .btn-lang {
+    height: 24px;
+    padding: 0 7px;
+    font-size: 0.64rem;
   }
   .brand {
     gap: 8px;

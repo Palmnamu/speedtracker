@@ -1,6 +1,6 @@
 {
   "name": "speedtracker",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Spidey-Tracker-inspired public IRL stream & verified sighting radar for IShowSpeed",
   "type": "module",
   "scripts": {
@@ -9,7 +9,7 @@
     "test": "NODE_USE_ENV_PROXY=1 node --test test.mjs",
     "cf:dev": "npx wrangler dev",
     "cf:deploy": "npx wrangler deploy",
-    "cf:pages:build": "mkdir -p pages/dist/data && cp public/index.html public/styles.css public/app.js pages/dist/ && cp data/locations.mjs pages/dist/data/ && cp worker.mjs pages/dist/_worker.js",
+    "cf:pages:build": "mkdir -p pages/dist/data pages/dist/vendor && cp public/index.html public/styles.css public/i18n.js public/app.js pages/dist/ && cp public/vendor/leaflet.css public/vendor/leaflet.js pages/dist/vendor/ && cp data/locations.mjs pages/dist/data/ && cp worker.mjs pages/dist/_worker.js",
     "cf:pages:deploy": "npm run cf:pages:build && (cd pages && npx wrangler pages deploy --branch=main)",
     "cf:deploy:all": "npm run cf:deploy && npm run cf:pages:deploy"
   }
