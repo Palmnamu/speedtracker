@@ -58,11 +58,88 @@ function rfc3986(str) {
   return encodeURIComponent(str).replace(/[!'()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase());
 }
 
+function updateEnvValue(filePath, key, newVal) {
+  if (!fs.existsSync(filePath)) return;
+  const lines = fs.readFileSync(filePath, 'utf8').split(/\r?\n/);
+  let found = false;
+  const next = lines.map((line) => {
+    if (line.startsWith(`${key}=`)) {
+      found = true;
+      return `${key}=${newVal}`;
+    }
+    return line;
+  });
+  if (!found) next.push(`${key}=${newVal}`);
+  fs.writeFileSync(filePath, next.join('\n'), { mode: 0o600 });
+}
+
+async function refreshXOAuth2Token() {
+  const { X_CLIENT_ID, X_CLIENT_SECRET, X_REFRESH_TOKEN } = process.env;
+  if (!X_CLIENT_ID || !X_REFRESH_TOKEN) return null;
+
+  const headers = { 'content-type': 'application/x-www-form-urlencoded' };
+  const bodyParams = new URLSearchParams({
+    grant_type: 'refresh_token',
+    refresh_token: X_REFRESH_TOKEN,
+    client_id: X_CLIENT_ID
+  });
+  if (X_CLIENT_SECRET) {
+    headers.authorization = 'Basic ' + Buffer.from(`${X_CLIENT_ID}:${X_CLIENT_SECRET}`).toString('base64');
+  }
+
+  const res = await fetch('https://api.x.com/2/oauth2/token', {
+    method: 'POST',
+    headers,
+    body: bodyParams
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok || !json.access_token) {
+    throw new Error(`X OAuth2 refresh HTTP ${res.status}: ${JSON.stringify(json)}`);
+  }
+
+  process.env.X_OAUTH2_ACCESS_TOKEN = json.access_token;
+  updateEnvValue(ENV_PATH, 'X_OAUTH2_ACCESS_TOKEN', json.access_token);
+  if (json.refresh_token) {
+    process.env.X_REFRESH_TOKEN = json.refresh_token;
+    updateEnvValue(ENV_PATH, 'X_REFRESH_TOKEN', json.refresh_token);
+  }
+  return json.access_token;
+}
+
 /**
- * Official X API v2 POST /2/tweets signed with OAuth 1.0a HMAC-SHA1 (zero dependencies).
+ * Official X API v2 POST /2/tweets.
+ * Prefers OAuth 2.0 User Context (with automatic refresh_token rotation), falls back to OAuth 1.0a.
  */
 async function postToX(text) {
-  const { X_API_KEY, X_API_SECRET, X_ACCESS_TOKEN, X_ACCESS_SECRET } = process.env;
+  const { X_OAUTH2_ACCESS_TOKEN, X_REFRESH_TOKEN, X_API_KEY, X_API_SECRET, X_ACCESS_TOKEN, X_ACCESS_SECRET } = process.env;
+
+  if (X_OAUTH2_ACCESS_TOKEN || X_REFRESH_TOKEN) {
+    let token = X_OAUTH2_ACCESS_TOKEN;
+    const sendTweet = async (bearer) => {
+      const res = await fetch('https://api.x.com/2/tweets', {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${bearer}`,
+          'content-type': 'application/json'
+        },
+        body: JSON.stringify({ text })
+      });
+      const body = await res.json().catch(() => ({}));
+      return { res, body };
+    };
+
+    if (!token && X_REFRESH_TOKEN) {
+      token = await refreshXOAuth2Token();
+    }
+    let { res, body } = await sendTweet(token);
+    if (res.status === 401 && X_REFRESH_TOKEN) {
+      token = await refreshXOAuth2Token();
+      ({ res, body } = await sendTweet(token));
+    }
+    if (!res.ok) throw new Error(`X API HTTP ${res.status}: ${JSON.stringify(body)}`);
+    return { ok: true, id: body.data?.id };
+  }
+
   if (!X_API_KEY || !X_API_SECRET || !X_ACCESS_TOKEN || !X_ACCESS_SECRET) {
     return { skipped: true, reason: 'X API env vars not configured' };
   }
