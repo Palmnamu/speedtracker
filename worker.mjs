@@ -742,8 +742,8 @@ async function refreshTelemetry(env, ctx) {
     }
   }
 
-  // Auto-pin active LIVE stream
-  if (liveState.mode === 'live' && liveState.videoId && liveState.detectedLocation) {
+  // Auto-pin active LIVE stream ONLY once a specific city is known (skip City TBD blobs)
+  if (liveState.mode === 'live' && liveState.videoId && liveState.detectedLocation?.precision === 'city') {
     const livePinId = `live-${liveState.videoId}`;
     const loc = liveState.detectedLocation;
     const existingLive = await db.prepare('SELECT id, city FROM sightings WHERE id = ?').bind(livePinId).first();
@@ -770,7 +770,59 @@ async function refreshTelemetry(env, ctx) {
         notes: 'Live stream detected automatically. Coordinates blurred for crowd safety.',
         confirmations: 100
       });
+    } else if (existingLive.city !== loc.city) {
+      const blurred = applySafetyBlur(loc.lat, loc.lng);
+      await db
+        .prepare(
+          'UPDATE sightings SET city = ?, country = ?, country_code = ?, lat = ?, lng = ?, landmark = ?, timestamp = ? WHERE id = ?'
+        )
+        .bind(
+          loc.city,
+          loc.country,
+          loc.countryCode || null,
+          blurred.lat,
+          blurred.lng,
+          `🔴 LIVE NOW · ${loc.city} Area (Safety Blurred)`,
+          new Date().toISOString(),
+          livePinId
+        )
+        .run();
     }
+  }
+
+  // Auto-detect brand-new cities from fresh (<48h) Live Speedy / Speedy Boykins / Google News signals
+  const cutoffMs = Date.now() - 48 * 3600_000;
+  for (const sig of signals) {
+    if (sig.sourceId === 'yt_official') continue;
+    if (!sig.location || sig.location.precision !== 'city') continue;
+    if (new Date(sig.published).getTime() < cutoffMs) continue;
+    const cityTracked = await db
+      .prepare('SELECT 1 FROM sightings WHERE quarantined = 0 AND LOWER(city) = LOWER(?) LIMIT 1')
+      .bind(sig.location.city)
+      .first();
+    if (cityTracked) continue;
+    const blurred = applySafetyBlur(sig.location.lat, sig.location.lng);
+    await insertSightingD1(db, {
+      id: sig.id,
+      videoId: sig.videoId || undefined,
+      source: 'social_clip',
+      status: sig.confidence >= 60 ? 'verified' : 'unverified',
+      confidence: sig.confidence,
+      title: sig.title,
+      landmark: `${sig.location.city} (Auto-Detected via ${sig.sourceName})`,
+      city: sig.location.city,
+      country: sig.location.country,
+      countryCode: sig.location.countryCode,
+      lat: blurred.lat,
+      lng: blurred.lng,
+      precision: 'city',
+      radiusMeters: 6000,
+      timestamp: sig.published,
+      proofUrl: sig.url,
+      reporter: `Auto-Signal (${sig.sourceName})`,
+      notes: `Automatically flagged from ${sig.sourceName} public feed.`,
+      confirmations: 1
+    });
   }
 
   // Build playableClips from recent YouTube signals
@@ -1195,6 +1247,47 @@ export default {
           switched,
           quarantined: shouldQuarantine
         });
+      }
+
+      // Admin endpoint for pushing verified landmark-by-landmark official stops (protected by ADMIN_TOKEN)
+      if (request.method === 'POST' && pathname === '/api/admin/sightings') {
+        if (!env.ADMIN_TOKEN) {
+          return jsonResponse({ error: 'Admin endpoint disabled (set ADMIN_TOKEN secret).' }, 403);
+        }
+        if (request.headers.get('x-admin-token') !== env.ADMIN_TOKEN) {
+          return jsonResponse({ error: 'Invalid admin token.' }, 401);
+        }
+        const body = await request.json();
+        const items = Array.isArray(body) ? body : Array.isArray(body.sightings) ? body.sightings : [body];
+        const inserted = [];
+        for (const item of items) {
+          if (!item || !item.id || !item.city || typeof item.lat !== 'number' || typeof item.lng !== 'number') continue;
+          const combined = `${item.landmark || ''} ${item.notes || ''} ${item.title || ''}`;
+          if (BLOCKED_SAFETY_PATTERNS.some((p) => p.test(combined))) continue;
+          const row = await insertSightingD1(db, {
+            id: String(item.id).slice(0, 64),
+            videoId: item.videoId || null,
+            source: item.source || 'official_stream',
+            status: item.status || 'verified',
+            confidence: typeof item.confidence === 'number' ? item.confidence : 95,
+            title: String(item.title || item.landmark || 'Official Stream Stop').slice(0, 140),
+            landmark: String(item.landmark || item.title || '').slice(0, 140),
+            city: String(item.city).slice(0, 60),
+            country: String(item.country || 'Unknown').slice(0, 60),
+            countryCode: item.countryCode ? String(item.countryCode).toUpperCase().slice(0, 4) : null,
+            lat: Number(item.lat),
+            lng: Number(item.lng),
+            precision: item.precision || 'landmark',
+            radiusMeters: Number(item.radiusMeters || 600),
+            timestamp: item.timestamp || new Date().toISOString(),
+            proofUrl: item.proofUrl || null,
+            reporter: String(item.reporter || 'IShowSpeed Official Stream (Auto-Verified)').slice(0, 60),
+            notes: item.notes ? String(item.notes).slice(0, 300) : null,
+            confirmations: Number(item.confirmations || 50)
+          });
+          if (row) inserted.push(row);
+        }
+        return jsonResponse({ ok: true, count: inserted.length, sightings: inserted }, 201);
       }
 
       const deleteMatch = pathname.match(/^\/api\/sightings\/([^/]+)$/);
