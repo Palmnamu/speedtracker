@@ -166,11 +166,11 @@ function buildPosts(live) {
   const streamTitle = live.title || 'IShowSpeed IRL Stream';
 
   const tweetText = [
-    `🔴 IShowSpeed is LIVE right now in ${place}!`,
+    `🔴 IShowSpeed is LIVE in ${place}!`,
     ``,
-    `Inspired by Spidey Tracker from Brand New Day, track every stop of his Asia Tour live (safety-blurred, EN/中文):`,
+    `Built an open-source Spidey-Tracker-style live map for his Asia Tour (safety-blurred, EN/中文):`,
     `🗺️ ${SITE_URL}`,
-    `💻 Open source — PRs & ideas welcome: ${REPO_URL}`,
+    `💻 PRs welcome: ${REPO_URL}`,
     ``,
     `#IShowSpeed #SpeedAsiaTour #SpideyTracker`
   ].join('\n');
