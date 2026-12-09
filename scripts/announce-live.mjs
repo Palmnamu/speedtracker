@@ -27,6 +27,7 @@ const DRY_RUN = args.has('--dry-run');
 const WATCH_MODE = args.has('--watch');
 const FORCE_TEST = args.has('--simulate-live');
 const SITE_URL = process.env.SPEEDTRACKER_URL || 'https://whereisspeed.pages.dev';
+const REPO_URL = process.env.SPEEDTRACKER_REPO_URL || 'https://github.com/Palmnamu/speedtracker';
 
 function loadEnvFile(filePath) {
   if (!fs.existsSync(filePath)) return;
@@ -167,27 +168,30 @@ function buildPosts(live) {
   const tweetText = [
     `🔴 IShowSpeed is LIVE right now in ${place}!`,
     ``,
-    `Inspired by Spidey Tracker from Brand New Day, track every stop of his 13-country Asia Tour live (public spots only + safety blur, EN/中文):`,
-    `${SITE_URL}`,
+    `Inspired by Spidey Tracker from Brand New Day, track every stop of his Asia Tour live (safety-blurred, EN/中文):`,
+    `🗺️ ${SITE_URL}`,
+    `💻 Open source — PRs & ideas welcome: ${REPO_URL}`,
     ``,
     `#IShowSpeed #SpeedAsiaTour #SpideyTracker`
   ].join('\n');
 
-  const redditTitle = `Speed is LIVE in ${place} — I built a Spidey-Tracker-style live map for his 13-country Asia Tour!`;
+  const redditTitle = `Speed is LIVE in ${place} — I built an open-source Spidey-Tracker-style live map for his 13-country Asia Tour!`;
   const redditBody = [
     `IShowSpeed just went live (**${streamTitle}**)!`,
     ``,
     `Inspired by Ned's Spidey Tracker from *Spider-Man: Brand New Day*, I built a live public map tracking his Asia Tour:`,
     ``,
-    `**Live radar:** ${SITE_URL}`,
+    `- **Live radar:** ${SITE_URL}`,
+    `- **GitHub (contributions & PRs welcome!):** ${REPO_URL}`,
     ``,
+    `**Features:**`,
     `- Auto-detects live streams, countdowns & new city stops`,
     `- Step-by-step **Route Replay** (Shanghai + Hangzhou stops already mapped)`,
     `- **Confidence %** scoring with community upvote/downvote verification`,
     `- **Safety guardrails:** public landmarks only, hotels/addresses blocked, community pins auto-blurred ~1.5 km so it can't be used to mob him`,
-    `- Bilingual **EN / 中文** + Dark/Light theme`,
+    `- Bilingual **EN / 中文** + Dark/Light theme + zero npm runtime dependencies`,
     ``,
-    `Feel free to report public landmarks or drop feedback!`
+    `Would love sighting tips, feedback, or PRs on GitHub as he tours the rest of Asia!`
   ].join('\n');
 
   return { tweetText, redditTitle, redditBody };
