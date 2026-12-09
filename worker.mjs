@@ -1259,11 +1259,49 @@ export default {
         }
         const body = await request.json();
         const items = Array.isArray(body) ? body : Array.isArray(body.sightings) ? body.sightings : [body];
+        const { results: existingRows } = await db
+          .prepare('SELECT id, city, landmark, lat, lng, timestamp, confidence, proof_url FROM sightings WHERE quarantined = 0')
+          .all();
         const inserted = [];
+        const skipped = [];
+
+        const distMeters = (lat1, lng1, lat2, lng2) => {
+          const R = 6371000;
+          const dLat = ((lat2 - lat1) * Math.PI) / 180;
+          const dLng = ((lng2 - lng1) * Math.PI) / 180;
+          const a =
+            Math.sin(dLat / 2) ** 2 +
+            Math.cos((lat1 * Math.PI) / 180) * Math.cos((lat2 * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
+          return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        };
+
         for (const item of items) {
           if (!item || !item.id || !item.city || typeof item.lat !== 'number' || typeof item.lng !== 'number') continue;
           const combined = `${item.landmark || ''} ${item.notes || ''} ${item.title || ''}`;
           if (BLOCKED_SAFETY_PATTERNS.some((p) => p.test(combined))) continue;
+
+          const normLandmark = String(item.landmark || item.title || '').toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g, '');
+          const itemTs = new Date(item.timestamp || Date.now()).getTime();
+          const duplicate = (existingRows || []).find((ex) => {
+            if (ex.id === item.id) return true;
+            if ((ex.city || '').toLowerCase() !== String(item.city).toLowerCase()) return false;
+            const exNorm = String(ex.landmark || '').toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g, '');
+            const timeDiffHrs = Math.abs(itemTs - new Date(ex.timestamp).getTime()) / 3600_000;
+            if (normLandmark && exNorm && (normLandmark === exNorm || normLandmark.includes(exNorm) || exNorm.includes(normLandmark)) && timeDiffHrs < 24) {
+              return true;
+            }
+            return timeDiffHrs < 12 && distMeters(ex.lat, ex.lng, Number(item.lat), Number(item.lng)) < 250;
+          });
+
+          if (duplicate) {
+            // Upgrade proofUrl or confidence if the new corroborated signal is stronger, without duplicating the pin
+            if (item.proofUrl && !duplicate.proof_url) {
+              await db.prepare('UPDATE sightings SET proof_url = ? WHERE id = ?').bind(item.proofUrl, duplicate.id).run();
+            }
+            skipped.push({ id: item.id, duplicateOf: duplicate.id });
+            continue;
+          }
+
           const row = await insertSightingD1(db, {
             id: String(item.id).slice(0, 64),
             videoId: item.videoId || null,
@@ -1285,9 +1323,21 @@ export default {
             notes: item.notes ? String(item.notes).slice(0, 300) : null,
             confirmations: Number(item.confirmations || 50)
           });
-          if (row) inserted.push(row);
+          if (row) {
+            inserted.push(row);
+            existingRows.push({
+              id: row.id,
+              city: row.city,
+              landmark: row.landmark,
+              lat: row.lat,
+              lng: row.lng,
+              timestamp: row.timestamp,
+              confidence: row.confidence,
+              proof_url: row.proofUrl
+            });
+          }
         }
-        return jsonResponse({ ok: true, count: inserted.length, sightings: inserted }, 201);
+        return jsonResponse({ ok: true, count: inserted.length, skippedCount: skipped.length, skipped, sightings: inserted }, 201);
       }
 
       const deleteMatch = pathname.match(/^\/api\/sightings\/([^/]+)$/);
