@@ -6,5 +6,6 @@ pages/dist/
 .wrangler/
 .env
 .env.*
+.announce-sent.json
 .DS_Store
 *.log
