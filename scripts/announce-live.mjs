@@ -158,7 +158,10 @@ async function postToReddit({ subreddit, title, text }) {
 
 function buildPosts(live) {
   const loc = live.detectedLocation;
-  const place = loc ? `${loc.city}, ${loc.country}` : 'his Asia Tour';
+  const place =
+    loc && loc.precision === 'city' && !String(loc.city).includes('TBD')
+      ? `${loc.city}, ${loc.country}`
+      : loc?.country || 'his Asia Tour';
   const streamTitle = live.title || 'IShowSpeed IRL Stream';
 
   const tweetText = [
