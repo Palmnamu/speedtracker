@@ -1102,7 +1102,12 @@ function renderTelemetry(data) {
   } else {
     els.livePill.classList.add('status-offline');
     els.livePillText.textContent = t('offlineStandby');
-    els.streamBanner.classList.add('hidden');
+    els.streamBanner.classList.remove('hidden');
+    els.streamBannerTag.textContent = t('standbyTag');
+    els.streamBannerTag.classList.remove('tag-live');
+    els.streamCountdown.textContent = '';
+    els.streamBannerTitle.textContent = t('standbyTitle');
+    els.streamBannerLink.href = 'https://www.youtube.com/@IShowSpeed/streams';
     clearInterval(state.countdownTimer);
   }
 

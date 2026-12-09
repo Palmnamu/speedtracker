@@ -470,9 +470,12 @@ async function refreshTelemetry(env, ctx) {
   const db = env.DB;
   const headers = {
     'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36',
-    'accept-language': 'en-US,en;q=0.9'
+    'accept-language': 'en-US,en;q=0.9',
+    cookie: 'SOCS=CAI'
   };
 
+  // Preserve previous valid upcoming liveState if YouTube /live transiently blocks an edge PoP
+  const prevTelemetry = (await getKvCache(db, 'telemetry'))?.value || null;
   let liveState = {
     mode: 'offline',
     title: null,
@@ -529,6 +532,13 @@ async function refreshTelemetry(env, ctx) {
       feedHealth.push({ id: 'yt_official', name: 'YT Official', ok: true });
     } else {
       feedHealth.push({ id: 'yt_official', name: 'YT Official', ok: false });
+      if (
+        prevTelemetry?.live?.mode === 'upcoming' &&
+        prevTelemetry.live.scheduledStartUnix &&
+        prevTelemetry.live.scheduledStartUnix * 1000 > Date.now()
+      ) {
+        liveState = prevTelemetry.live;
+      }
     }
 
     if (rssRes.status === 'fulfilled' && rssRes.value.ok) {
