@@ -1011,16 +1011,23 @@ function renderMap(data) {
       return;
     }
     if (data.currentFix?.city) {
-      const cityStops = allSightings.filter(
-        (s) => s.city === data.currentFix.city && typeof s.lat === 'number'
+      // Focus tightly on the core confirmed stops in the latest city so the street grid is vivid on load
+      const cityConfirmed = allSightings.filter(
+        (s) => s.city === data.currentFix.city && s.status === 'verified' && typeof s.lat === 'number'
       );
-      if (cityStops.length >= 2) {
-        map.fitBounds(L.latLngBounds(cityStops.map((s) => [s.lat, s.lng])), {
-          padding: [65, 65],
+      if (cityConfirmed.length >= 2) {
+        const isMobile = window.innerWidth <= 960;
+        map.fitBounds(L.latLngBounds(cityConfirmed.map((s) => [s.lat, s.lng])), {
+          paddingTopLeft: isMobile ? [24, 48] : [50, 50],
+          paddingBottomRight: isMobile ? [24, 90] : [50, 65],
           maxZoom: 13
         });
+        // Prevent overly zoomed-out initial view when one outlier landmark is far from downtown
+        if (map.getZoom() < 12) {
+          map.setView([data.currentFix.lat, data.currentFix.lng], 12);
+        }
       } else {
-        map.setView([data.currentFix.lat, data.currentFix.lng], 12);
+        map.setView([data.currentFix.lat, data.currentFix.lng], 13);
       }
     }
   }

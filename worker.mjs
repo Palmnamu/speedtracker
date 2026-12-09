@@ -597,10 +597,10 @@ async function refreshTelemetry(env, ctx) {
 
   signals.sort((a, b) => new Date(b.published) - new Date(a.published));
 
-  // Auto-ingest completed official IRL streams
+  // Auto-ingest completed official IRL streams (city-level only; skip City TBD placeholders)
   for (const vid of recentVideos) {
     if (liveState.mode === 'upcoming' && vid.videoId === liveState.videoId) continue;
-    if (!/\birl\b|\bstream\b/i.test(vid.title) || !vid.location) continue;
+    if (!/\birl\b|\bstream\b/i.test(vid.title) || !vid.location || vid.location.precision !== 'city') continue;
     const id = `yt-${vid.videoId}`;
     const exists = await db
       .prepare('SELECT 1 FROM sightings WHERE id = ? OR video_id = ? LIMIT 1')

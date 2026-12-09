@@ -603,12 +603,12 @@ async function _runTelemetryFetch(now) {
 
   signals.sort((a, b) => new Date(b.published) - new Date(a.published));
 
-  // Auto-ingest newly discovered completed/live IRL streams from Official RSS into SQLite
+  // Auto-ingest newly discovered completed/live IRL streams from Official RSS into SQLite (city-level only)
   let modified = false;
   for (const vid of recentVideos) {
     if (liveState.mode === 'upcoming' && vid.videoId === liveState.videoId) continue;
     const isIrl = /\birl\b|\bstream\b/i.test(vid.title);
-    if (!isIrl || !vid.location) continue;
+    if (!isIrl || !vid.location || vid.location.precision !== 'city') continue;
     const id = `yt-${vid.videoId}`;
     if (!store.hasVideoOrId(id, vid.videoId)) {
       store.insert({
