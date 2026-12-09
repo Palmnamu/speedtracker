@@ -133,6 +133,25 @@ html, body {
   gap: 12px;
 }
 
+.btn-theme {
+  height: 28px;
+  width: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border-bright);
+  color: var(--text);
+  font-size: 0.78rem;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.15s ease;
+}
+.btn-theme:hover {
+  border-color: var(--cyan);
+}
+
 .btn-lang {
   height: 28px;
   padding: 0 9px;
@@ -354,8 +373,8 @@ html, body {
 
 .map-hud-topleft {
   position: absolute;
-  top: 14px;
-  left: 54px;
+  top: 10px;
+  left: 52px;
   z-index: 400;
   display: flex;
   align-items: center;
@@ -1898,6 +1917,142 @@ html, body {
 
 .hidden { display: none !important; }
 
+/* =========================================================
+   LIGHT THEME (html[data-theme="light"])
+   ========================================================= */
+html[data-theme="light"] {
+  --bg: #edf1f7;
+  --surface: #ffffff;
+  --surface-2: #f4f7fb;
+  --border: #d5dfec;
+  --border-bright: #b4c4da;
+  --text: #0f172a;
+  --muted: #53647d;
+  --red: #e01b3d;
+  --red-glow: rgba(224, 27, 61, 0.35);
+  --amber: #c97300;
+  --cyan: #0277bd;
+  --green: #0d8a50;
+  color-scheme: light;
+}
+
+html[data-theme="light"] * {
+  scrollbar-color: #b4c4da #edf1f7;
+}
+html[data-theme="light"] ::-webkit-scrollbar-track {
+  background: #edf1f7;
+}
+html[data-theme="light"] ::-webkit-scrollbar-thumb {
+  background: #b4c4da;
+}
+html[data-theme="light"] .scanlines {
+  display: none;
+}
+html[data-theme="light"] .topbar {
+  background: linear-gradient(180deg, #ffffff 0%, #f5f8fc 100%);
+}
+html[data-theme="light"] .tabs,
+html[data-theme="light"] .mobile-sheet-handle {
+  background: #f4f7fb;
+}
+html[data-theme="light"] .mobile-sheet-handle:hover,
+html[data-theme="light"] .mobile-sheet-handle.resizing {
+  background: #e8eef6;
+}
+html[data-theme="light"] #map,
+html[data-theme="light"] .leaflet-container {
+  background: #e6edf5 !important;
+}
+html[data-theme="light"] #map .leaflet-tile-pane {
+  filter: none;
+}
+html[data-theme="light"] .map-vignette {
+  background: radial-gradient(ellipse at center, transparent 68%, rgba(15, 23, 42, 0.14) 100%);
+}
+html[data-theme="light"] .hud-chip,
+html[data-theme="light"] .dock-group,
+html[data-theme="light"] .btn-dark,
+html[data-theme="light"] .hud-select-btn,
+html[data-theme="light"] .hud-menu,
+html[data-theme="light"] .replay-bar,
+html[data-theme="light"] .video-drawer,
+html[data-theme="light"] .leaflet-tooltip.speed-tooltip,
+html[data-theme="light"] .leaflet-tooltip.pin-static-label,
+html[data-theme="light"] .leaflet-popup-content-wrapper,
+html[data-theme="light"] .leaflet-popup-tip,
+html[data-theme="light"] .toast {
+  background: rgba(255, 255, 255, 0.95) !important;
+  color: var(--text) !important;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+}
+html[data-theme="light"] .vd-header,
+html[data-theme="light"] .vd-quick-strip {
+  background: #f1f5fa;
+}
+html[data-theme="light"] .btn-replay {
+  background: rgba(224, 27, 61, 0.12);
+  color: var(--red);
+}
+html[data-theme="light"] .btn-replay:hover,
+html[data-theme="light"] .btn-replay.active {
+  background: var(--red);
+  color: #fff;
+}
+html[data-theme="light"] .lg-toggle.active {
+  background: rgba(15, 23, 42, 0.06);
+  color: var(--text);
+}
+html[data-theme="light"] .hud-menu-item:hover {
+  background: rgba(2, 119, 189, 0.1);
+}
+html[data-theme="light"] .hud-menu-item.active {
+  background: rgba(224, 27, 61, 0.12);
+  color: var(--red);
+}
+html[data-theme="light"] .filter-chip,
+html[data-theme="light"] .vote-pill,
+html[data-theme="light"] .feed-search-input,
+html[data-theme="light"] .webhook-input,
+html[data-theme="light"] .field input,
+html[data-theme="light"] .field textarea,
+html[data-theme="light"] .tour-progress-bar {
+  background: #ffffff;
+  color: var(--text);
+}
+html[data-theme="light"] .filter-chip.active {
+  background: rgba(224, 27, 61, 0.12);
+  color: var(--red);
+}
+html[data-theme="light"] .btn-vote-down {
+  color: var(--red);
+}
+html[data-theme="light"] .sc-conf-pill {
+  background: rgba(15, 23, 42, 0.07);
+}
+html[data-theme="light"] .sc-conf-bar {
+  background: rgba(15, 23, 42, 0.1);
+}
+html[data-theme="light"] .safety-callout {
+  color: #0b5d36;
+  background: rgba(13, 138, 80, 0.09);
+}
+html[data-theme="light"] .signal-card {
+  background: #ffffff;
+}
+html[data-theme="light"] .tab-panel::-webkit-scrollbar-track {
+  background: #edf1f7;
+}
+html[data-theme="light"] .tab-panel::-webkit-scrollbar-thumb {
+  background: #b4c4da;
+  border-color: #edf1f7;
+}
+html[data-theme="light"] .marker-medium .radar-core {
+  background: #ffffff;
+}
+html[data-theme="light"] .marker-low .radar-core {
+  background: rgba(255, 255, 255, 0.9);
+}
+
 @keyframes pulse {
   0%, 100% { opacity: 1; transform: scale(1); }
   50% { opacity: 0.5; transform: scale(0.85); }
@@ -1968,6 +2123,11 @@ html, body {
   }
   .topbar-mid {
     gap: 6px;
+  }
+  .btn-theme {
+    height: 24px;
+    width: 26px;
+    font-size: 0.7rem;
   }
   .btn-lang {
     height: 24px;

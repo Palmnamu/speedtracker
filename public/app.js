@@ -28,8 +28,17 @@ function detectInitialLang() {
   return (navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en';
 }
 
+function detectInitialTheme() {
+  const paramTheme = urlParams.get('theme');
+  if (paramTheme === 'light' || paramTheme === 'dark') return paramTheme;
+  const saved = localStorage.getItem('speedtracker_theme');
+  if (saved === 'light' || saved === 'dark') return saved;
+  return 'dark';
+}
+
 const state = {
   lang: detectInitialLang(),
+  theme: detectInitialTheme(),
   data: null,
   minConfidence: Number(urlParams.get('minConf') || 0) || 0,
   searchQuery: '',
@@ -124,6 +133,7 @@ const markerIndex = new Map();
 
 // DOM elements
 const els = {
+  btnThemeToggle: document.getElementById('btn-theme-toggle'),
   btnLangToggle: document.getElementById('btn-lang-toggle'),
   brandTitleText: document.getElementById('brand-title-text'),
   brandSubText: document.getElementById('brand-sub-text'),
@@ -338,6 +348,14 @@ function renderQuickStrip() {
   });
 }
 
+function syncPlayerToggleButton() {
+  if (!els.btnOpenPlayer) return;
+  const isOpen = !els.videoDrawer.classList.contains('hidden');
+  els.btnOpenPlayer.textContent = isOpen ? t('closePlayer') : t('openPlayer');
+  els.btnOpenPlayer.classList.toggle('btn-ghost', isOpen);
+  els.btnOpenPlayer.classList.toggle('btn-primary', !isOpen);
+}
+
 async function openVideoDrawer(url, title = 'IShowSpeed Stream', sourceLabel = 'YOUTUBE · ISHOWSPEED') {
   // Support native Bilibili playback (works in mainland China with zero VPN!)
   const bvid = extractBilibiliBvid(url);
@@ -353,6 +371,7 @@ async function openVideoDrawer(url, title = 'IShowSpeed Stream', sourceLabel = '
     els.vdIframe.classList.remove('hidden');
     els.vdIframe.src = `https://player.bilibili.com/player.html?bvid=${encodeURIComponent(bvid)}&page=1&high_quality=1&danmaku=0&autoplay=0`;
     els.videoDrawer.classList.remove('hidden');
+    syncPlayerToggleButton();
     renderQuickStrip();
     return;
   }
@@ -370,6 +389,7 @@ async function openVideoDrawer(url, title = 'IShowSpeed Stream', sourceLabel = '
   els.vdExternal.textContent = 'YT ↗';
   els.vdOvLink.href = url;
   els.videoDrawer.classList.remove('hidden');
+  syncPlayerToggleButton();
   renderQuickStrip();
 
   let check = { playable: true, upcoming: false, status: 'OK' };
@@ -424,6 +444,7 @@ function closeVideoDrawer() {
   playerMode = 'video';
   els.videoDrawer.classList.add('hidden');
   els.vdIframe.src = '';
+  syncPlayerToggleButton();
 }
 
 window.openSpeedVideo = (url, title, source) => openVideoDrawer(url, title, source);
@@ -1699,6 +1720,10 @@ function clampVideoDrawerPosition() {
   window.addEventListener('resize', clampVideoDrawerPosition);
 })();
 els.btnOpenPlayer.addEventListener('click', () => {
+  if (!els.videoDrawer.classList.contains('hidden')) {
+    closeVideoDrawer();
+    return;
+  }
   const live = state.data?.telemetry?.live;
   if (live?.videoUrl && live.mode === 'live') {
     openVideoDrawer(live.videoUrl, live.title || 'IShowSpeed Live', 'YOUTUBE LIVE · ISHOWSPEED OFFICIAL');
@@ -1706,7 +1731,7 @@ els.btnOpenPlayer.addEventListener('click', () => {
     openVideoDrawer(live.videoUrl, live.title || 'Upcoming Stream', 'WAITING ROOM · ISHOWSPEED OFFICIAL');
   } else {
     const first = getActivePlayableClips()[0];
-    if (first) openVideoDrawer(`https://www.youtube.com/watch?v=${first.id}`, first.title, first.src);
+    if (first) openVideoDrawer(first.url || `https://www.youtube.com/watch?v=${first.id}`, first.title, first.src);
   }
 });
 syncNotifyButtonsUI();
@@ -2163,7 +2188,7 @@ function applyLanguageToStaticDom() {
   if (els.btnCancelPick) els.btnCancelPick.textContent = t('cancel');
   if (els.btnReplayToggle) els.btnReplayToggle.textContent = state.replay.active ? t('exitReplay') : t('replay');
   if (els.btnToggleLabels) els.btnToggleLabels.textContent = t('labels');
-  if (els.btnOpenPlayer) els.btnOpenPlayer.textContent = t('openPlayer');
+  syncPlayerToggleButton();
 
   // Legend labels (preserve count spans)
   const lgHigh = document.querySelector('.lg-toggle[data-tier="high"]');
@@ -2263,6 +2288,22 @@ function setLanguage(nextLang) {
   }
 }
 
+function applyTheme(nextTheme) {
+  state.theme = nextTheme === 'light' ? 'light' : 'dark';
+  localStorage.setItem('speedtracker_theme', state.theme);
+  document.documentElement.setAttribute('data-theme', state.theme);
+  if (els.btnThemeToggle) {
+    els.btnThemeToggle.textContent = state.theme === 'light' ? '🌙' : '☀️';
+    els.btnThemeToggle.title = state.theme === 'light' ? 'Switch to Dark Mode' : 'Switch to Light Mode';
+  }
+}
+
+if (els.btnThemeToggle) {
+  els.btnThemeToggle.addEventListener('click', () => {
+    applyTheme(state.theme === 'light' ? 'dark' : 'light');
+  });
+}
+
 if (els.btnLangToggle) {
   els.btnLangToggle.addEventListener('click', () => {
     setLanguage(state.lang === 'zh' ? 'en' : 'zh');
@@ -2270,6 +2311,7 @@ if (els.btnLangToggle) {
 }
 
 // Boot
+applyTheme(state.theme);
 applyLanguageToStaticDom();
 syncFilterControlsUI();
 loadLocationsDatalist();
