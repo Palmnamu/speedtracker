@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SPEEDTRACKER // Public IRL Radar</title>
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="scanlines" aria-hidden="true"></div>
+
+  <!-- TOP HUD BAR -->
+  <header class="topbar">
+    <div class="topbar-main">
+      <div class="brand">
+        <div class="brand-pulse"></div>
+        <div>
+          <div class="brand-title">SPEEDTRACKER <span class="ver">v1.1</span></div>
+          <div class="brand-sub">PUBLIC IRL STREAM &amp; SIGHTING RADAR // INSPIRED BY SPIDEY TRACKER</div>
+        </div>
+      </div>
+
+      <div class="telemetry-strip">
+        <div id="live-pill" class="status-pill status-offline">
+          <span class="dot"></span>
+          <span id="live-pill-text">SCANNING SIGNAL...</span>
+        </div>
+        <div class="fix-readout">
+          <span class="readout-label">LAST CONFIRMED FIX</span>
+          <span id="current-fix-text" class="readout-value">Loading...</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="topbar-actions">
+      <button id="btn-notify-me" class="btn btn-ghost" title="Get notified the second IShowSpeed goes live">
+        🔔 <span class="btn-label">NOTIFY ME</span>
+      </button>
+      <button id="btn-scan" class="btn btn-ghost" title="Poll YouTube Live & RSS now">
+        ⟳ <span class="btn-label">SCAN NOW</span>
+      </button>
+      <button id="btn-report" class="btn btn-primary" title="Report a public sighting">
+        + <span class="btn-label-short">REPORT</span><span class="btn-label-full">REPORT SIGHTING</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE -->
+  <main class="workspace">
+    <!-- MAP STAGE -->
+    <section class="map-stage">
+      <div id="map"></div>
+
+      <!-- Tactical HUD overlays on map -->
+      <div class="map-vignette" aria-hidden="true"></div>
+      <div class="map-hud-topleft">
+        <div class="hud-chip hud-chip-safe" title="Community pins are blurred to ~1.5km district zones and private locations are blocked">
+          <span class="chip-icon">🛡</span><span>SAFETY BLUR ACTIVE</span>
+        </div>
+        <div class="hud-chip hud-chip-coords" id="cursor-coords">30.2414° N, 120.2185° E</div>
+      </div>
+
+      <div id="pin-pick-banner" class="pin-pick-banner hidden">
+        <span>CLICK ANYWHERE ON THE MAP TO SET APPROXIMATE PUBLIC ZONE</span>
+        <button id="btn-cancel-pick" class="btn btn-ghost btn-xs">CANCEL</button>
+      </div>
+
+      <!-- ROUTE REPLAY SCRUBBER BAR -->
+      <div id="replay-bar" class="replay-bar hidden">
+        <div class="replay-controls">
+          <button id="btn-replay-prev" class="btn btn-dark btn-xs" title="Previous stop">⏮</button>
+          <button id="btn-replay-play" class="btn btn-primary btn-xs" title="Play / Pause">▶ PLAY</button>
+          <button id="btn-replay-next" class="btn btn-dark btn-xs" title="Next stop">⏭</button>
+          <button id="btn-replay-speed" class="btn btn-dark btn-xs" title="Playback speed">1x</button>
+        </div>
+        <div class="replay-scrubber">
+          <div class="replay-meta">
+            <span id="replay-step-badge" class="replay-step-badge">STEP 1 / 13</span>
+            <span id="replay-stop-title" class="replay-stop-title">--</span>
+            <span id="replay-stop-time" class="replay-stop-time">--</span>
+          </div>
+          <input id="replay-range" type="range" min="0" max="0" step="1" value="0" />
+        </div>
+        <button id="btn-replay-close" class="btn btn-ghost btn-xs" title="Exit Replay">✕</button>
+      </div>
+
+      <!-- LIVE / CLIPS PLAYER DRAWER (zero broken embeds via /api/embed-check) -->
+      <div id="video-drawer" class="video-drawer hidden">
+        <div id="vd-drag-handle" class="vd-header" title="Drag to move player">
+          <div class="vd-title-wrap">
+            <span class="vd-grip" aria-hidden="true">⋮⋮</span>
+            <span class="vd-dot"></span>
+            <div class="vd-meta-stack">
+              <span id="vd-source" class="vd-source">YOUTUBE · ISHOWSPEED</span>
+              <span id="vd-title" class="vd-title">IShowSpeed Stream</span>
+            </div>
+          </div>
+          <div class="vd-actions">
+            <a id="vd-external" class="vd-ext" href="#" target="_blank" rel="noopener noreferrer">YT ↗</a>
+            <button id="btn-vd-close" class="btn-icon" title="Close player">✕</button>
+          </div>
+        </div>
+        <div class="vd-frame-wrap">
+          <iframe
+            id="vd-iframe"
+            src=""
+            title="IShowSpeed Video Player"
+            referrerpolicy="strict-origin-when-cross-origin"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+            allowfullscreen
+          ></iframe>
+          <div id="vd-overlay" class="vd-overlay hidden">
+            <img id="vd-thumb" class="vd-thumb hidden" alt="" />
+            <div class="vd-overlay-content">
+              <div id="vd-ov-badge" class="vd-ov-badge">◷ STREAM NOT LIVE YET</div>
+              <div id="vd-ov-main" class="vd-ov-main">--:--:--</div>
+              <div id="vd-ov-sub" class="vd-ov-sub"></div>
+              <a id="vd-ov-link" class="btn btn-primary btn-xs" href="#" target="_blank" rel="noopener noreferrer">
+                WATCH ON YOUTUBE ↗
+              </a>
+            </div>
+          </div>
+        </div>
+        <div id="vd-quick-strip" class="vd-quick-strip"></div>
+
+        <!-- Edge & corner resize handles -->
+        <div class="vd-resize vd-resize-n" data-resize="n"></div>
+        <div class="vd-resize vd-resize-s" data-resize="s"></div>
+        <div class="vd-resize vd-resize-e" data-resize="e"></div>
+        <div class="vd-resize vd-resize-w" data-resize="w"></div>
+        <div class="vd-resize vd-resize-ne" data-resize="ne"></div>
+        <div class="vd-resize vd-resize-nw" data-resize="nw"></div>
+        <div class="vd-resize vd-resize-se" data-resize="se" title="Drag to resize"></div>
+        <div class="vd-resize vd-resize-sw" data-resize="sw"></div>
+      </div>
+
+      <!-- UNIFIED BOTTOM HUD DOCK (scales automatically across all countries & cities) -->
+      <div class="map-bottom-dock">
+        <div class="dock-group dock-left">
+          <button id="btn-replay-toggle" class="btn btn-replay btn-xs">▶ REPLAY</button>
+          <div id="jump-dropdown" class="hud-dropdown">
+            <button id="btn-jump-trigger" class="hud-select-btn" aria-haspopup="listbox" aria-expanded="false">
+              <span id="jump-trigger-text">◎ Latest: Hangzhou</span>
+              <span class="hud-caret">▴</span>
+            </button>
+            <div id="jump-menu" class="hud-menu hidden" role="listbox"></div>
+          </div>
+          <button id="btn-toggle-labels" class="btn btn-dark btn-xs btn-labels-toggle" title="Toggle landmark labels on map">
+            ◫ LABELS
+          </button>
+        </div>
+
+        <div class="dock-group map-legend">
+          <button class="lg-toggle active" data-tier="high" title="Toggle High Confidence (85–100%)">
+            <i class="lg-dot lg-high"></i> High 85%+ <span id="lg-count-high">(0)</span>
+          </button>
+          <button class="lg-toggle active" data-tier="medium" title="Toggle Medium Confidence (55–84%)">
+            <i class="lg-dot lg-med"></i> Med 55–84% <span id="lg-count-med">(0)</span>
+          </button>
+          <button class="lg-toggle active" data-tier="low" title="Toggle Low Confidence (<55%)">
+            <i class="lg-dot lg-low"></i> Low &lt;55% <span id="lg-count-low">(0)</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT HUD PANEL -->
+    <aside id="sidepanel" class="sidepanel">
+      <div id="btn-mobile-sheet" class="mobile-sheet-handle" role="separator" aria-label="Drag to resize sightings panel" title="Drag up/down to resize panel">
+        <span class="sheet-pill"></span>
+        <span id="mobile-sheet-label">DRAG TO RESIZE PANEL</span>
+      </div>
+      <!-- Upcoming / Live Banner -->
+      <div id="stream-banner" class="stream-banner hidden">
+        <div class="stream-banner-top">
+          <span id="stream-banner-tag" class="tag">UPCOMING STREAM</span>
+          <span id="stream-countdown" class="countdown">--:--:--</span>
+        </div>
+        <div class="stream-banner-title" id="stream-banner-title"></div>
+        <div class="stream-banner-actions">
+          <button id="btn-open-player" class="btn btn-primary btn-xs">📺 OPEN PLAYER</button>
+          <a id="stream-banner-link" class="stream-banner-link" href="#" target="_blank" rel="noopener noreferrer">
+            YOUTUBE ↗
+          </a>
+        </div>
+      </div>
+
+      <!-- Tabs -->
+      <nav class="tabs" role="tablist">
+        <button class="tab active" data-tab="feed" role="tab">SIGHTINGS</button>
+        <button class="tab" data-tab="tour" role="tab">ASIA TOUR <span id="tour-count-badge">0/13</span></button>
+        <button class="tab" data-tab="telemetry" role="tab">TELEMETRY</button>
+      </nav>
+
+      <!-- TAB: FEED -->
+      <div id="tab-feed" class="tab-panel active">
+        <div class="confidence-filter-box">
+          <div class="feed-search-row">
+            <input
+              id="feed-search"
+              class="feed-search-input"
+              type="search"
+              placeholder="🔍 Search city, landmark, or notes..."
+              aria-label="Search sightings"
+            />
+          </div>
+          <div class="cf-header">
+            <span class="cf-title">CONFIDENCE FILTER</span>
+            <span id="cf-summary" class="cf-summary">MIN 0% · 0/0 PINS</span>
+          </div>
+          <div class="cf-slider-row">
+            <input id="conf-slider" type="range" min="0" max="95" step="5" value="0" />
+            <span id="conf-slider-val" class="cf-val">0%+</span>
+          </div>
+          <div class="filter-row">
+            <button class="filter-chip active" data-preset="all">ALL</button>
+            <button class="filter-chip chip-high" data-preset="high">HIGH 85%+</button>
+            <button class="filter-chip chip-med" data-preset="medium">MED 55%+</button>
+            <button class="filter-chip chip-low" data-preset="low">LOW ONLY</button>
+          </div>
+        </div>
+        <div id="sightings-list" class="sightings-list"></div>
+      </div>
+
+      <!-- TAB: TOUR -->
+      <div id="tab-tour" class="tab-panel">
+        <div class="tour-header">
+          <div class="tour-title-row">
+            <span class="tour-title">ASIA TOUR PART 2 (DEC 2026)</span>
+            <span id="watchlist-count-pill" class="watchlist-pill">🔔 0 WATCHED</span>
+          </div>
+          <div class="tour-progress-bar">
+            <div id="tour-progress-fill" class="tour-progress-fill" style="width: 0%"></div>
+          </div>
+          <div id="tour-progress-label" class="tour-progress-label">0 of 13 countries confirmed</div>
+          <div class="tour-hint">Click any country to pan map · Tap 🔔 to get alerted when Speed arrives there</div>
+        </div>
+        <div id="tour-grid" class="tour-grid"></div>
+      </div>
+
+      <!-- TAB: TELEMETRY -->
+      <div id="tab-telemetry" class="tab-panel">
+        <div class="telemetry-card">
+          <div class="t-row-between">
+            <div class="t-label">LIVE SIGNAL SOURCES (AUTO-SCANNED)</div>
+            <span id="sse-pill" class="health-pill health-err">○ CONNECTING SSE...</span>
+          </div>
+          <div id="feed-health-row" class="feed-health-row"></div>
+          <div class="t-label">LAST SCAN</div>
+          <div id="telemetry-checked-at" class="t-val">--</div>
+          <div id="telemetry-error" class="t-warn hidden"></div>
+        </div>
+
+        <div class="telemetry-card">
+          <div class="t-row-between">
+            <div class="t-label">LIVE ALERTS &amp; WEBHOOK (DISCORD / SLACK)</div>
+            <button id="btn-sim-alert" class="btn btn-ghost btn-xs" title="Test desktop alert, radar ping & webhook">
+              ⚡ TEST ALERT
+            </button>
+          </div>
+          <div class="webhook-row">
+            <input
+              id="input-webhook"
+              class="webhook-input"
+              type="url"
+              placeholder="https://discord.com/api/webhooks/..."
+            />
+            <button id="btn-save-webhook" class="btn btn-ghost btn-xs">SAVE</button>
+            <button id="btn-test-webhook" class="btn btn-primary btn-xs">PING</button>
+          </div>
+          <div id="webhook-status" class="t-hint">
+            Saved on the server (SQLite) — fires 24/7 even when your browser tab is closed.
+          </div>
+        </div>
+
+        <div class="telemetry-card">
+          <div class="t-label">LIVE MULTI-SOURCE SIGNAL WIRE</div>
+          <div id="rss-list" class="rss-list"></div>
+        </div>
+
+        <div class="telemetry-card">
+          <div class="t-label">SAFETY &amp; ACCURACY POLICY</div>
+          <ul class="policy-list">
+            <li><strong>Live streams:</strong> City/district fix parsed from public stream telemetry (auto-pinned with safety blur).</li>
+            <li><strong>Community pins:</strong> Auto-blurred (~1.5 km radius) to prevent real-time mobbing.</li>
+            <li><strong>Zero doxxing:</strong> Hotels, private homes, flights, and license plates are rejected.</li>
+            <li><strong>Auto-signals:</strong> Live Speedy, Speedy Boykins &amp; Google News feeds auto-surface new city buzz.</li>
+          </ul>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- REPORT SIGHTING MODAL -->
+  <div id="report-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-backdrop"></div>
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="modal-title">REPORT PUBLIC SIGHTING</h2>
+        <button id="btn-close-modal" class="btn-icon" aria-label="Close">✕</button>
+      </div>
+
+      <div class="safety-callout">
+        🛡 <strong>Public spots only.</strong> Coordinates are automatically blurred to district level (~1.5 km). Reports mentioning hotels, private residences, flights, or plates will be blocked.
+      </div>
+
+      <form id="report-form" class="report-form">
+        <div class="field-row">
+          <div class="field">
+            <label for="input-city">City / Country *</label>
+            <input id="input-city" name="city" list="cities-datalist" placeholder="e.g. Hangzhou, Shanghai, Tokyo..." required />
+            <datalist id="cities-datalist"></datalist>
+          </div>
+          <div class="field field-pick">
+            <label>Or Map Pin</label>
+            <button type="button" id="btn-pick-map" class="btn btn-ghost">📍 PICK ON MAP</button>
+          </div>
+        </div>
+
+        <div id="picked-coords-display" class="picked-coords hidden"></div>
+
+        <div class="field">
+          <label for="input-landmark">Public Landmark / District *</label>
+          <input id="input-landmark" name="landmark" maxlength="120" placeholder="e.g. West Lake, Shibuya Crossing, Marina Bay..." required />
+        </div>
+
+        <div class="field">
+          <label for="input-proof">Proof Clip / Stream Link (optional, speeds up verification)</label>
+          <input id="input-proof" name="proofUrl" type="url" placeholder="https://youtube.com/... or https://x.com/..." />
+        </div>
+
+        <div class="field-row">
+          <div class="field">
+            <label for="input-reporter">Your Handle (optional)</label>
+            <input id="input-reporter" name="reporter" maxlength="40" placeholder="Spotter handle" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="input-notes">Details (optional)</label>
+          <textarea id="input-notes" name="notes" rows="2" maxlength="280" placeholder="What's happening? Live stream or public appearance?"></textarea>
+        </div>
+
+        <div id="form-error" class="form-error hidden"></div>
+
+        <div class="modal-actions">
+          <button type="button" id="btn-cancel-modal" class="btn btn-ghost">CANCEL</button>
+          <button type="submit" id="btn-submit-report" class="btn btn-primary">TRANSMIT SIGHTING</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+  <script src="/app.js"></script>
+</body>
+</html>

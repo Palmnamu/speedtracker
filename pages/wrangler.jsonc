@@ -1,0 +1,13 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "whereisspeed",
+  "compatibility_date": "2026-01-01",
+  "pages_build_output_dir": "./dist",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "speedtracker-db",
+      "database_id": "8c511f99-918d-476c-91f0-375a6b570092"
+    }
+  ]
+}

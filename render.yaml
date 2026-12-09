@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: speedtracker
+    runtime: docker
+    plan: starter
+    healthCheckPath: /api/health
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: PORT
+        value: "3456"
+      - key: DB_PATH
+        value: /var/lib/speedtracker/speedtracker.db
+    disk:
+      name: speedtracker-data
+      mountPath: /var/lib/speedtracker
+      sizeGB: 1

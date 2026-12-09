@@ -1,0 +1,20 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "speedtracker",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-01-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "speedtracker-db",
+      "database_id": "8c511f99-918d-476c-91f0-375a6b570092"
+    }
+  ],
+  "triggers": {
+    "crons": ["*/2 * * * *"]
+  }
+}

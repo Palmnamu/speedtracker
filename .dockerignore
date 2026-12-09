@@ -1,0 +1,7 @@
+data/*.db
+data/*.db-wal
+data/*.db-shm
+test.mjs
+README.md
+fly.toml
+render.yaml
