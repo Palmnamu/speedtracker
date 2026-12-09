@@ -407,6 +407,107 @@ async function dispatchServerWebhooks(db, { countryCode, message, isLiveEvent = 
   await Promise.allSettled(targets.map((h) => sendWebhookPayload(h.url, message)));
 }
 
+async function refreshXOAuth2InD1(db, env, currentRefreshToken) {
+  const clientId = env.X_CLIENT_ID;
+  const clientSecret = env.X_CLIENT_SECRET;
+  const refreshToken = currentRefreshToken || env.X_REFRESH_TOKEN;
+  if (!clientId || !refreshToken) return null;
+
+  const headers = { 'content-type': 'application/x-www-form-urlencoded' };
+  const bodyParams = new URLSearchParams({
+    grant_type: 'refresh_token',
+    refresh_token: refreshToken,
+    client_id: clientId
+  });
+  if (clientSecret) {
+    headers.authorization = 'Basic ' + btoa(`${clientId}:${clientSecret}`);
+  }
+
+  const res = await fetch('https://api.x.com/2/oauth2/token', {
+    method: 'POST',
+    headers,
+    body: bodyParams
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok || !json.access_token) {
+    return null;
+  }
+
+  const updated = {
+    accessToken: json.access_token,
+    refreshToken: json.refresh_token || refreshToken,
+    refreshedAt: Date.now()
+  };
+  await setKvCache(db, 'x_oauth2_tokens', updated);
+  return updated;
+}
+
+async function autoAnnounceLiveOnX(db, env, liveState) {
+  if (!env.X_CLIENT_ID || (!env.X_OAUTH2_ACCESS_TOKEN && !env.X_REFRESH_TOKEN)) return;
+  if (!liveState || liveState.mode !== 'live' || !liveState.videoId) return;
+
+  const lockKey = `announced_x:${liveState.videoId}`;
+  const already = await getKvCache(db, lockKey);
+  if (already) return;
+
+  // Claim lock immediately before network call to prevent duplicate tweets from concurrent cron/requests
+  await setKvCache(db, lockKey, { status: 'sending', at: new Date().toISOString() });
+
+  const loc = liveState.detectedLocation;
+  const place =
+    loc && loc.precision === 'city' && !String(loc.city).includes('TBD')
+      ? `${loc.city}, ${loc.country}`
+      : loc?.country || 'his Asia Tour';
+
+  const tweetText = [
+    `🔴 IShowSpeed is LIVE in ${place}!`,
+    ``,
+    `Built an open-source Spidey-Tracker-style live map for his Asia Tour (safety-blurred, EN/中文):`,
+    `🗺️ https://whereisspeed.pages.dev`,
+    `💻 PRs welcome: https://github.com/Palmnamu/speedtracker`,
+    ``,
+    `#IShowSpeed #SpeedAsiaTour #SpideyTracker`
+  ].join('\n');
+
+  const stored = (await getKvCache(db, 'x_oauth2_tokens'))?.value || {
+    accessToken: env.X_OAUTH2_ACCESS_TOKEN,
+    refreshToken: env.X_REFRESH_TOKEN
+  };
+
+  const postTweet = async (bearer) => {
+    const r = await fetch('https://api.x.com/2/tweets', {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${bearer}`,
+        'content-type': 'application/json'
+      },
+      body: JSON.stringify({ text: tweetText })
+    });
+    const body = await r.json().catch(() => ({}));
+    return { ok: r.ok, status: r.status, body };
+  };
+
+  let token = stored.accessToken;
+  let result = token ? await postTweet(token) : { ok: false, status: 401 };
+  if (result.status === 401 && stored.refreshToken) {
+    const rotated = await refreshXOAuth2InD1(db, env, stored.refreshToken);
+    if (rotated?.accessToken) {
+      result = await postTweet(rotated.accessToken);
+    }
+  }
+
+  if (result.ok) {
+    await setKvCache(db, lockKey, {
+      status: 'sent',
+      tweetId: result.body?.data?.id || null,
+      at: new Date().toISOString()
+    });
+  } else {
+    // Release lock on failure so next cron tick can retry
+    await db.prepare('DELETE FROM kv_cache WHERE key = ?').bind(lockKey).run();
+  }
+}
+
 function buildClipObj(c) {
   const shortTitle = c.title
     .replace(/\(English Subtitles\)/i, '')
@@ -689,7 +790,7 @@ async function refreshTelemetry(env, ctx) {
     .slice(0, 7)
     .map(buildClipObj);
 
-  // Detect live transition for 24/7 webhooks
+  // Detect live transition for 24/7 webhooks & one-shot X auto-announcement
   const prevLiveKey = (await getKvCache(db, 'last_live_key'))?.value || null;
   const liveKey = `${liveState.mode}:${liveState.videoId || ''}:${liveState.detectedLocation?.city || ''}`;
   if (prevLiveKey && liveKey !== prevLiveKey && liveState.mode === 'live') {
@@ -700,6 +801,11 @@ async function refreshTelemetry(env, ctx) {
     });
     if (ctx) ctx.waitUntil(task);
     else await task;
+  }
+  if (liveState.mode === 'live') {
+    const xTask = autoAnnounceLiveOnX(db, env, liveState);
+    if (ctx) ctx.waitUntil(xTask);
+    else await xTask;
   }
   await setKvCache(db, 'last_live_key', liveKey);
 
@@ -759,7 +865,8 @@ export default {
           runtime: 'cloudflare-workers',
           storage: 'd1',
           sightingsCount: cnt?.cnt || 0,
-          webhooksCount: hooks?.cnt || 0
+          webhooksCount: hooks?.cnt || 0,
+          xAutoAnnounceArmed: Boolean(env.X_CLIENT_ID && (env.X_OAUTH2_ACCESS_TOKEN || env.X_REFRESH_TOKEN))
         });
       }
 
