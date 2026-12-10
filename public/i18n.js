@@ -75,7 +75,9 @@ window.SPEED_I18N = {
     pending: 'PENDING',
     alertArmedMeta: 'ALERT ARMED',
     signalSourcesLabel: 'LIVE SIGNAL SOURCES (AUTO-SCANNED)',
-    officialCnSourceLabel: 'OFFICIAL CHINESE ACCOUNT (SECONDARY)',
+    officialCnSourceLabel: 'OFFICIAL CHINESE PLATFORMS (PREFERRED IN 中文)',
+    biliLiveLink: 'BILIBILI LIVE ↗',
+    ytLiveLink: 'YOUTUBE ↗',
     lastScanLabel: 'LAST SCAN',
     alertsWebhookLabel: 'LIVE ALERTS & WEBHOOK (DISCORD / SLACK)',
     testAlertBtn: '⚡ TEST ALERT',
@@ -198,7 +200,9 @@ window.SPEED_I18N = {
     pending: '待到访',
     alertArmedMeta: '已开启提醒',
     signalSourcesLabel: '实时信号源（自动扫描）',
-    officialCnSourceLabel: '官方中文平台（辅助来源）',
+    officialCnSourceLabel: '官方中文平台（中文界面优先）',
+    biliLiveLink: 'B站直播间 ↗',
+    ytLiveLink: 'YOUTUBE ↗',
     lastScanLabel: '上次扫描时间',
     alertsWebhookLabel: '开播提醒与 WEBHOOK（Discord / Slack）',
     testAlertBtn: '⚡ 测试提醒',
@@ -221,8 +225,8 @@ window.SPEED_I18N = {
     pickOnMap: '📍 地图选点',
     landmarkLabel: '公开地标 / 商圈名称 *',
     landmarkPlaceholder: '例如：西湖、河坊街、涩谷十字路口...',
-    proofLabel: '实拍视频链接（支持 B站 BV 或 YouTube，选填）',
-    proofPlaceholder: 'https://www.bilibili.com/video/BV... 或 YouTube 链接',
+    proofLabel: '实拍视频链接（支持 B站 / 抖音 / 小红书 / YouTube，选填）',
+    proofPlaceholder: 'https://www.bilibili.com/video/BV... 或抖音/小红书链接',
     handleLabel: '你的昵称（选填）',
     handlePlaceholder: '热心网友',
     detailsLabel: '现场情况（选填）',
@@ -286,6 +290,18 @@ window.SPEED_I18N = {
 };
 
 window.SPEED_ZH_STOPS = {
+  'sz-01-robot-showdown': {
+    landmark: '深圳南山机器人科技体验区（3.4米跳高机器人）',
+    notes: '中国行第三站深圳：获赠深圳校服，体验“双胞胎甲亢哥”格斗机器人、同步后空翻及 3.4 米跳高机器人。'
+  },
+  'sh-04b-oriental-pearl-balun': {
+    landmark: '陆家嘴东方明珠广场（Balun 品牌发布）',
+    notes: '上海直播中途在东方明珠广场附近舞台举办个人运动品牌 Balun 倒计时发布活动。'
+  },
+  'sh-03b-baiyulan-agibot': {
+    landmark: '北外滩白玉兰广场观景台（智元机器人太极）',
+    notes: '新华社报道：在上海北外滩白玉兰广场观景台与国产智元 AGIBOT A3 人形机器人合练太极。'
+  },
   'rumor-gz-next': {
     landmark: '广州（媒体传闻六城之一）',
     notes: '行程传闻：港媒与外媒提及中国行可能涵盖广州，且直播中甲亢哥多次把杭州口误念成“广州”。'
@@ -397,6 +413,9 @@ window.SPEED_ZH_STOPS = {
 };
 
 window.SPEED_ZH_ALIASES = {
+  'sz-01-robot-showdown': '深圳机器人',
+  'sh-04b-oriental-pearl-balun': '东方明珠发布',
+  'sh-03b-baiyulan-agibot': '白玉兰机器人',
   'sh-01-bund': '外滩太极',
   'sh-04-ronaldo-statue': '南京路C罗',
   'sh-05-braised-goose': '重逢卤鹅哥',
@@ -410,4 +429,99 @@ window.SPEED_ZH_ALIASES = {
   'hz-08-songcheng': '杭州宋城',
   'hz-09-zhiweiguan': '知味观醋鱼',
   'hz-10-qianjiang-led': '钱江灯光秀'
+};
+
+// Preferred Chinese platform playable videos & sources (Bilibili / Douyin / Xiaohongshu) when UI is in 中文
+window.SPEED_ZH_MEDIA = {
+  'sz-01-robot-showdown': {
+    playUrl: 'https://live.bilibili.com/1864382878',
+    sourceUrl: 'https://live.bilibili.com/1864382878',
+    sourceLabel: 'B站直播 ↗',
+    platform: 'BILIBILI LIVE · ishowspeedsui',
+    query: '甲亢哥 深圳 机器人'
+  },
+  'sh-01-bund': {
+    playUrl: 'https://www.bilibili.com/video/BV1RHkez5EEp/',
+    sourceUrl: 'https://www.bilibili.com/video/BV1RHkez5EEp/',
+    sourceLabel: 'B站 ↗',
+    platform: 'BILIBILI · 外滩太极',
+    query: '甲亢哥 上海 外滩 太极'
+  },
+  'sh-02-mahjong': {
+    playUrl: 'https://www.bilibili.com/video/BV14UCGzgEvf/',
+    sourceUrl: 'https://www.bilibili.com/video/BV14UCGzgEvf/',
+    sourceLabel: 'B站 ↗',
+    platform: 'BILIBILI · 上海打麻将',
+    query: '甲亢哥 上海 麻将'
+  },
+  'sh-02b-printshop-dance': {
+    playUrl: 'https://www.bilibili.com/video/BV11aCwz3EFy/',
+    sourceUrl: 'https://www.bilibili.com/video/BV11aCwz3EFy/',
+    sourceLabel: 'B站 ↗',
+    platform: 'BILIBILI · 闪身步热舞',
+    query: '甲亢哥 上海 闪身步'
+  },
+  'sh-04-ronaldo-statue': {
+    playUrl: 'https://www.bilibili.com/video/BV1qDkDz8EAx/',
+    sourceUrl: 'https://www.bilibili.com/video/BV1qDkDz8EAx/',
+    sourceLabel: 'B站 ↗',
+    platform: 'BILIBILI · 上海C罗雕像',
+    query: '甲亢哥 南京东路 C罗雕像'
+  },
+  'sh-04b-oriental-pearl-balun': {
+    playUrl: 'https://www.bilibili.com/video/BV14bCwzVEkf/',
+    sourceUrl: 'https://www.bilibili.com/video/BV14bCwzVEkf/',
+    sourceLabel: 'B站官方 ↗',
+    platform: 'BILIBILI OFFICIAL · ishowspeedsui',
+    query: '甲亢哥 上海 balun'
+  },
+  'sh-05-braised-goose': {
+    playUrl: 'https://www.bilibili.com/video/BV1oAkUzXEzb/',
+    sourceUrl: 'https://www.bilibili.com/video/BV1oAkUzXEzb/',
+    sourceLabel: 'B站 ↗',
+    platform: 'BILIBILI · 卤鹅哥三折叠',
+    query: '甲亢哥 卤鹅哥 华为三折叠'
+  },
+  'sh-06-xuxin-pingpong': {
+    playUrl: 'https://www.bilibili.com/video/BV12YkXzUEHx/',
+    sourceUrl: 'https://www.bilibili.com/video/BV12YkXzUEHx/',
+    sourceLabel: 'B站 ↗',
+    platform: 'BILIBILI · 单挑奥运冠军许昕',
+    query: '甲亢哥 许昕 乒乓球'
+  },
+  'hz-01-hubin-pier': {
+    playUrl: 'https://www.bilibili.com/video/BV1tPCczrEdw/',
+    sourceUrl: 'https://www.bilibili.com/video/BV1tPCczrEdw/',
+    sourceLabel: 'B站 ↗',
+    platform: 'BILIBILI · 杭州行第二天',
+    query: '甲亢哥 杭州 西湖'
+  },
+  'hz-02-three-pools': {
+    playUrl: 'https://www.bilibili.com/video/BV1tPCczrEdw/',
+    sourceUrl: 'https://www.bilibili.com/video/BV1tPCczrEdw/',
+    sourceLabel: 'B站 ↗',
+    platform: 'BILIBILI · 杭州西湖画舫',
+    query: '甲亢哥 西湖 许仙'
+  },
+  'hz-03-yujian-pavilion': {
+    playUrl: 'https://www.bilibili.com/video/BV1tPCczrEdw/',
+    sourceUrl: 'https://www.bilibili.com/video/BV1tPCczrEdw/',
+    sourceLabel: 'B站 ↗',
+    platform: 'BILIBILI · 遇见亭点茶',
+    query: '甲亢哥 杭州 宋代点茶 机器人'
+  },
+  'hz-07-hefang-crafts': {
+    playUrl: 'https://www.bilibili.com/video/BV1HgkfzfE2j/',
+    sourceUrl: 'https://www.bilibili.com/video/BV1HgkfzfE2j/',
+    sourceLabel: 'B站 ↗',
+    platform: 'BILIBILI · 杭州老中医体验',
+    query: '甲亢哥 杭州 河坊街 中医'
+  },
+  'hz-09-zhiweiguan': {
+    playUrl: 'https://www.bilibili.com/video/BV1qCkZz7EV6/',
+    sourceUrl: 'https://www.bilibili.com/video/BV1qCkZz7EV6/',
+    sourceLabel: 'B站 ↗',
+    platform: 'BILIBILI · 知味观联动陈泽',
+    query: '甲亢哥 知味观 西湖醋鱼 陈泽'
+  }
 };

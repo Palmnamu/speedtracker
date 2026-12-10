@@ -7,6 +7,8 @@ import {
 const CHANNEL_ID = 'UCWsDFcIhY2DBi3GB5uykGXA';
 const YOUTUBE_RSS_URL = `https://www.youtube.com/feeds/videos.xml?channel_id=${CHANNEL_ID}`;
 const YOUTUBE_LIVE_URL = `https://www.youtube.com/channel/${CHANNEL_ID}/live`;
+const BILIBILI_ROOM_ID = '1864382878';
+const BILIBILI_LIVE_API_URL = `https://api.live.bilibili.com/room/v1/Room/get_info?room_id=${BILIBILI_ROOM_ID}`;
 
 const EXTRA_FEEDS = [
   {
@@ -586,17 +588,53 @@ async function refreshTelemetry(env, ctx) {
     concurrentViewers: null,
     detectedLocation: null
   };
+  let bilibiliLive = {
+    isLive: false,
+    roomId: BILIBILI_ROOM_ID,
+    title: null,
+    online: null,
+    url: `https://live.bilibili.com/${BILIBILI_ROOM_ID}`,
+    detectedLocation: null
+  };
   let recentVideos = [];
   let fetchError = null;
   const signals = [];
   const feedHealth = [];
 
   try {
-    const [liveRes, rssRes, ...extraResults] = await Promise.allSettled([
+    const [liveRes, rssRes, biliRes, ...extraResults] = await Promise.allSettled([
       fetch(YOUTUBE_LIVE_URL, { headers }),
       fetch(YOUTUBE_RSS_URL, { headers }),
+      fetch(BILIBILI_LIVE_API_URL, {
+        headers: { 'user-agent': headers['user-agent'], referer: 'https://live.bilibili.com/' }
+      }),
       ...EXTRA_FEEDS.map((f) => fetch(f.url, { headers }))
     ]);
+
+    if (biliRes.status === 'fulfilled' && biliRes.value.ok) {
+      try {
+        const bJson = await biliRes.value.json();
+        if (bJson?.code === 0 && bJson.data) {
+          const isBiliLive = bJson.data.live_status === 1;
+          const bTitle = bJson.data.title || null;
+          bilibiliLive = {
+            isLive: isBiliLive,
+            roomId: BILIBILI_ROOM_ID,
+            title: bTitle,
+            online: isBiliLive ? Number(bJson.data.online || 0) : null,
+            url: `https://live.bilibili.com/${BILIBILI_ROOM_ID}`,
+            detectedLocation: bTitle ? detectLocationFromText(bTitle) : null
+          };
+          feedHealth.push({ id: 'bilibili_live', name: 'B站直播', ok: true });
+        } else {
+          feedHealth.push({ id: 'bilibili_live', name: 'B站直播', ok: false });
+        }
+      } catch {
+        feedHealth.push({ id: 'bilibili_live', name: 'B站直播', ok: false });
+      }
+    } else {
+      feedHealth.push({ id: 'bilibili_live', name: 'B站直播', ok: false });
+    }
 
     if (liveRes.status === 'fulfilled' && liveRes.value.ok) {
       const html = await liveRes.value.text();
@@ -865,6 +903,7 @@ async function refreshTelemetry(env, ctx) {
     checkedAt: new Date().toISOString(),
     runtime: 'cloudflare-workers',
     live: liveState,
+    bilibiliLive,
     recentVideos,
     signals: signals.slice(0, 24),
     playableClips,

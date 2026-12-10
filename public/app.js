@@ -146,6 +146,7 @@ const els = {
   streamCountdown: document.getElementById('stream-countdown'),
   streamBannerTitle: document.getElementById('stream-banner-title'),
   streamBannerLink: document.getElementById('stream-banner-link'),
+  streamCnLinks: document.getElementById('stream-cn-links'),
   sightingsList: document.getElementById('sightings-list'),
   tourCountBadge: document.getElementById('tour-count-badge'),
   tourProgressFill: document.getElementById('tour-progress-fill'),
@@ -261,23 +262,112 @@ function extractBilibiliBvid(url = '') {
 }
 
 function isPlayableMediaUrl(url = '') {
-  return Boolean(extractYoutubeId(url) || extractBilibiliBvid(url));
+  return Boolean(extractYoutubeId(url) || extractBilibiliBvid(url) || /live\.bilibili\.com\/\d+/i.test(url));
+}
+
+function getSightingMediaLinks(s, locS) {
+  const rawUrl = s.proofUrl || '';
+  if (state.lang !== 'zh') {
+    return {
+      playUrl: isPlayableMediaUrl(rawUrl) ? rawUrl : null,
+      playSrc: extractBilibiliBvid(rawUrl)
+        ? 'BILIBILI'
+        : `YOUTUBE · ${(s.reporter || 'ISHOWSPEED').toUpperCase()}`,
+      primaryUrl: rawUrl || null,
+      primaryLabel: t('sourceLink'),
+      extraCnLinks: ''
+    };
+  }
+
+  // In 中文 UI: prefer Bilibili, Douyin & Xiaohongshu!
+  const mapped = window.SPEED_ZH_MEDIA?.[s.id];
+  const isLivePin = s.id?.startsWith('live-');
+  const cityZh = trCity(s.city);
+  const shortTopic = (window.SPEED_ZH_ALIASES?.[s.id] || locS.landmark || locS.title || '')
+    .split(/[（(]/)[0]
+    .trim()
+    .slice(0, 14);
+  const q = encodeURIComponent(mapped?.query || `甲亢哥 ${cityZh} ${shortTopic}`);
+
+  const biliSearch = `https://search.bilibili.com/all?keyword=${q}`;
+  const douyinSearch = `https://www.douyin.com/search/${q}`;
+  const xhsSearch = `https://www.xiaohongshu.com/search_result?keyword=${q}`;
+
+  if (isLivePin) {
+    const biliLiveUrl = state.data?.telemetry?.bilibiliLive?.url || 'https://live.bilibili.com/1864382878';
+    return {
+      playUrl: biliLiveUrl,
+      playSrc: 'BILIBILI LIVE · ishowspeedsui',
+      primaryUrl: biliLiveUrl,
+      primaryLabel: 'B站直播 ↗',
+      extraCnLinks: `<a class="stream-cn-pill pill-dy" href="${douyinSearch}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">抖音</a><a class="stream-cn-pill pill-xhs" href="${xhsSearch}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">小红书</a>`
+    };
+  }
+
+  // If user submitted a Bilibili/Douyin/Xiaohongshu link directly, use it first
+  if (/bilibili\.com|douyin\.com|xiaohongshu\.com/i.test(rawUrl)) {
+    const label = /bilibili/i.test(rawUrl) ? 'B站 ↗' : /douyin/i.test(rawUrl) ? '抖音 ↗' : '小红书 ↗';
+    return {
+      playUrl: isPlayableMediaUrl(rawUrl) ? rawUrl : null,
+      playSrc: 'BILIBILI',
+      primaryUrl: rawUrl,
+      primaryLabel: label,
+      extraCnLinks: ''
+    };
+  }
+
+  if (mapped) {
+    return {
+      playUrl: mapped.playUrl,
+      playSrc: mapped.platform,
+      primaryUrl: mapped.sourceUrl,
+      primaryLabel: mapped.sourceLabel,
+      extraCnLinks: `<a class="stream-cn-pill pill-dy" href="${douyinSearch}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">抖音</a><a class="stream-cn-pill pill-xhs" href="${xhsSearch}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">小红书</a>`
+    };
+  }
+
+  // Default for any China/Asia sighting in 中文 UI: show direct B站 / 抖音 / 小红书 links instead of blocked YouTube
+  return {
+    playUrl: null,
+    playSrc: 'BILIBILI',
+    primaryUrl: biliSearch,
+    primaryLabel: 'B站 ↗',
+    extraCnLinks: `<a class="stream-cn-pill pill-dy" href="${douyinSearch}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">抖音</a><a class="stream-cn-pill pill-xhs" href="${xhsSearch}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">小红书</a>`
+  };
 }
 
 const BILIBILI_CN_CLIPS = [
   {
+    id: 'BV14bCwzVEkf',
+    platform: 'bilibili',
+    chip: 'B站官方·你好中国',
+    chipEn: 'Bilibili Official CN',
+    title: '你好，中国！我和 balun 一起到了🚀（B站官方）',
+    src: 'BILIBILI OFFICIAL · ishowspeedsui',
+    url: 'https://www.bilibili.com/video/BV14bCwzVEkf/'
+  },
+  {
     id: 'BV1tPCczrEdw',
     platform: 'bilibili',
-    chip: 'B站 杭州行',
+    chip: 'B站·杭州行',
     chipEn: 'Bilibili HZ',
     title: '甲亢哥游杭州中国行2026第二天（B站免梯播放）',
     src: 'BILIBILI · 国内免梯播放',
     url: 'https://www.bilibili.com/video/BV1tPCczrEdw/'
   },
   {
+    id: 'BV1qDkDz8EAx',
+    platform: 'bilibili',
+    chip: 'B站·上海C罗雕像',
+    chipEn: 'Bilibili Ronaldo SH',
+    title: 'Speed在上海见到巨大C罗雕像和上千人同时开SIU（B站）',
+    src: 'BILIBILI · 国内免梯播放',
+    url: 'https://www.bilibili.com/video/BV1qDkDz8EAx/'
+  },
+  {
     id: 'BV1oAkUzXEzb',
     platform: 'bilibili',
-    chip: 'B站 卤鹅哥三折叠',
+    chip: 'B站·卤鹅哥三折叠',
     chipEn: 'Bilibili Unc Gift',
     title: '甲亢哥重逢卤鹅哥获赠华为三折叠（B站免梯播放）',
     src: 'BILIBILI · 国内免梯播放',
@@ -291,7 +381,7 @@ const FALLBACK_PLAYABLE_CLIPS = [
 ];
 
 let activePlayerVideoId = null;
-let playerMode = 'video'; // 'video' | 'waiting'
+let playerMode = 'video'; // 'video' | 'waiting' | 'bili_live'
 
 function getActivePlayableClips() {
   const dynamic = state.data?.telemetry?.playableClips;
@@ -300,24 +390,53 @@ function getActivePlayableClips() {
     ...b,
     chip: state.lang === 'zh' ? b.chip : b.chipEn
   }));
-  // YouTube stays primary default; in Chinese UI put Bilibili right next to Next Stream so non-VPN mainland users can play immediately
   return state.lang === 'zh' ? [...biliItems, ...ytList] : [...ytList, ...biliItems];
 }
 
 function renderQuickStrip() {
   const live = state.data?.telemetry?.live;
+  const biliLive = state.data?.telemetry?.bilibiliLive;
   const items = [];
-  if (live && live.videoId && (live.mode === 'live' || live.mode === 'upcoming')) {
-    items.push({
-      id: live.videoId,
-      platform: 'youtube',
-      chip: live.mode === 'live' ? `🔴 ${t('liveNow')}` : (state.lang === 'zh' ? '◷ 下场直播' : '◷ Next Stream'),
-      title: live.title || 'IShowSpeed Stream',
-      src: live.mode === 'live' ? 'YOUTUBE LIVE · ISHOWSPEED OFFICIAL' : 'WAITING ROOM · ISHOWSPEED OFFICIAL',
-      url: live.videoUrl || `https://www.youtube.com/watch?v=${live.videoId}`,
-      isUpcoming: live.mode === 'upcoming'
-    });
+
+  const biliLiveItem = biliLive?.isLive
+    ? {
+        id: `bili-live-${biliLive.roomId}`,
+        platform: 'bilibili_live',
+        chip: state.lang === 'zh' ? '🔴 B站正在直播' : '🔴 Bilibili Live',
+        title: biliLive.title || 'ishowspeedsui Bilibili Live',
+        src: 'BILIBILI LIVE · ishowspeedsui',
+        url: biliLive.url || 'https://live.bilibili.com/1864382878'
+      }
+    : null;
+
+  const ytLiveItem =
+    live && live.videoId && (live.mode === 'live' || live.mode === 'upcoming')
+      ? {
+          id: live.videoId,
+          platform: 'youtube',
+          chip:
+            live.mode === 'live'
+              ? state.lang === 'zh'
+                ? '🔴 YT 直播'
+                : '🔴 YT LIVE'
+              : state.lang === 'zh'
+              ? '◷ 下场直播'
+              : '◷ Next Stream',
+          title: live.title || 'IShowSpeed Stream',
+          src: live.mode === 'live' ? 'YOUTUBE LIVE · ISHOWSPEED OFFICIAL' : 'WAITING ROOM · ISHOWSPEED OFFICIAL',
+          url: live.videoUrl || `https://www.youtube.com/watch?v=${live.videoId}`,
+          isUpcoming: live.mode === 'upcoming'
+        }
+      : null;
+
+  if (state.lang === 'zh') {
+    if (biliLiveItem) items.push(biliLiveItem);
+    if (ytLiveItem) items.push(ytLiveItem);
+  } else {
+    if (ytLiveItem) items.push(ytLiveItem);
+    if (biliLiveItem) items.push(biliLiveItem);
   }
+
   for (const c of getActivePlayableClips()) {
     if (!items.some((x) => x.id === c.id)) {
       items.push(c);
@@ -357,7 +476,27 @@ function syncPlayerToggleButton() {
 }
 
 async function openVideoDrawer(url, title = 'IShowSpeed Stream', sourceLabel = 'YOUTUBE · ISHOWSPEED') {
-  // Support native Bilibili playback (works in mainland China with zero VPN!)
+  // Official Bilibili Live Room embedded directly via liteVersion player (no VPN, no YouTube bot check!)
+  const biliLiveMatch = url && url.match(/live\.bilibili\.com\/(?:blanc\/)?(\d+)/i);
+  if (biliLiveMatch) {
+    const roomId = biliLiveMatch[1];
+    const biliLive = state.data?.telemetry?.bilibiliLive;
+    activePlayerVideoId = `bili-live-${roomId}`;
+    playerMode = 'bili_live';
+    els.vdSource.textContent = 'BILIBILI LIVE · ishowspeedsui';
+    els.vdTitle.textContent = biliLive?.title || title;
+    els.vdExternal.href = `https://live.bilibili.com/${roomId}`;
+    els.vdExternal.textContent = 'B站 ↗';
+    els.vdOverlay.classList.add('hidden');
+    els.vdIframe.classList.remove('hidden');
+    els.vdIframe.src = `https://live.bilibili.com/blanc/${encodeURIComponent(roomId)}?liteVersion=true`;
+    els.videoDrawer.classList.remove('hidden');
+    syncPlayerToggleButton();
+    renderQuickStrip();
+    return;
+  }
+
+  // Support native Bilibili video playback (works in mainland China with zero VPN!)
   const bvid = extractBilibiliBvid(url);
   if (bvid) {
     activePlayerVideoId = bvid;
@@ -436,7 +575,7 @@ async function openVideoDrawer(url, title = 'IShowSpeed Stream', sourceLabel = '
   playerMode = 'video';
   els.vdOverlay.classList.add('hidden');
   els.vdIframe.classList.remove('hidden');
-  els.vdIframe.src = `https://www.youtube.com/embed/${encodeURIComponent(vid)}?autoplay=1&rel=0`;
+  els.vdIframe.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(vid)}?autoplay=1&rel=0`;
 }
 
 function closeVideoDrawer() {
@@ -963,14 +1102,10 @@ function renderMap(data) {
       });
     }
 
-    const hasMedia = isPlayableMediaUrl(s.proofUrl || '');
-    const safeUrlArg = JSON.stringify(s.proofUrl || '');
+    const media = getSightingMediaLinks(s, locS);
+    const safeUrlArg = JSON.stringify(media.playUrl || '');
     const safeTitleArg = JSON.stringify(locS.landmark || locS.title || 'IShowSpeed Clip');
-    const safeSrcArg = JSON.stringify(
-      extractBilibiliBvid(s.proofUrl || '')
-        ? 'BILIBILI'
-        : `YOUTUBE · ${(s.reporter || 'ISHOWSPEED').toUpperCase()}`
-    );
+    const safeSrcArg = JSON.stringify(media.playSrc);
 
     const popupHtml = `
       <div class="popup-title">${stepNum ? `#${stepNum} · ` : ''}${escapeHtml(locS.landmark || locS.title)}</div>
@@ -978,16 +1113,17 @@ function renderMap(data) {
       <div class="popup-notes">${escapeHtml(locS.notes || '')}</div>
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
         ${
-          hasMedia
+          media.playUrl
             ? `<button class="btn-watch-inline" onclick='window.openSpeedVideo(${escapeHtml(safeUrlArg)}, ${escapeHtml(safeTitleArg)}, ${escapeHtml(safeSrcArg)})'>${escapeHtml(t('play'))}</button>`
             : ''
         }
         <button class="btn-share-pin" onclick='window.copySpeedPinLink(${escapeHtml(JSON.stringify(s.id))})' title="Copy direct link">🔗</button>
         ${
-          s.proofUrl
-            ? `<a class="popup-link" href="${escapeHtml(s.proofUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(t('sourceLink'))}</a>`
+          media.primaryUrl
+            ? `<a class="popup-link" href="${escapeHtml(media.primaryUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(media.primaryLabel)}</a>`
             : `<span style="font-family: var(--font-mono); font-size: 0.66rem; color: var(--amber)">${escapeHtml(t('unverifiedTipHint'))}</span>`
         }
+        ${media.extraCnLinks}
       </div>
     `;
     marker.bindPopup(popupHtml);
@@ -1057,31 +1193,57 @@ function updateCountdown(unixSeconds) {
 
 function renderTelemetry(data) {
   const { telemetry, currentFix } = data;
-  const live = telemetry.live;
+  const live = telemetry.live || { mode: 'offline' };
+  const biliLive = telemetry.bilibiliLive || { isLive: false };
+  const preferChinesePlatform = state.lang === 'zh';
 
-  // Top live pill & stream banner
+  // Show Douyin & Xiaohongshu quick links on stream banner in Chinese UI
+  if (els.streamCnLinks) {
+    els.streamCnLinks.classList.toggle('hidden', !preferChinesePlatform);
+  }
+
+  // Top live pill & stream banner (Chinese UI prefers Bilibili Live when live; EN prefers YouTube Live)
   els.livePill.classList.remove('status-live', 'status-upcoming', 'status-offline');
-  if (live.mode === 'live') {
+  const isAnyLive = live.mode === 'live' || biliLive.isLive;
+
+  if (isAnyLive) {
     els.livePill.classList.add('status-live');
-    const viewers = live.concurrentViewers ? ` · ${live.concurrentViewers.toLocaleString()} ${t('viewers')}` : '';
-    els.livePillText.textContent = `${t('liveNow')}${viewers}`;
+    const useBili = (preferChinesePlatform && biliLive.isLive) || (live.mode !== 'live' && biliLive.isLive);
 
-    els.streamBanner.classList.remove('hidden');
-    els.streamBannerTag.textContent = t('liveRightNow');
-    els.streamBannerTag.classList.add('tag-live');
-    els.streamCountdown.textContent = live.concurrentViewers
-      ? `${live.concurrentViewers.toLocaleString()} ${t('watching')}`
-      : t('onAir');
-    els.streamBannerTitle.textContent = live.title || 'IShowSpeed Live Stream';
-    els.streamBannerLink.href = live.videoUrl || 'https://www.youtube.com/@IShowSpeed/live';
+    if (useBili) {
+      const pop = biliLive.online ? ` · ${(biliLive.online / 10000).toFixed(1)}万人气` : '';
+      els.livePillText.textContent = `${t('liveNow')}${pop}`;
+      els.streamBanner.classList.remove('hidden');
+      els.streamBannerTag.textContent = '● B站正在直播';
+      els.streamBannerTag.classList.add('tag-live');
+      els.streamCountdown.textContent = biliLive.online
+        ? `${(biliLive.online / 10000).toFixed(1)}万人气`
+        : t('onAir');
+      els.streamBannerTitle.textContent = biliLive.title || live.title || 'ishowspeedsui 直播中';
+      els.streamBannerLink.href = biliLive.url || 'https://live.bilibili.com/1864382878';
+      els.streamBannerLink.textContent = t('biliLiveLink');
+    } else {
+      const viewers = live.concurrentViewers ? ` · ${live.concurrentViewers.toLocaleString()} ${t('viewers')}` : '';
+      els.livePillText.textContent = `${t('liveNow')}${viewers}`;
+      els.streamBanner.classList.remove('hidden');
+      els.streamBannerTag.textContent = t('liveRightNow');
+      els.streamBannerTag.classList.add('tag-live');
+      els.streamCountdown.textContent = live.concurrentViewers
+        ? `${live.concurrentViewers.toLocaleString()} ${t('watching')}`
+        : t('onAir');
+      els.streamBannerTitle.textContent = live.title || 'IShowSpeed Live Stream';
+      els.streamBannerLink.href = live.videoUrl || 'https://www.youtube.com/@IShowSpeed/live';
+      els.streamBannerLink.textContent = t('ytLiveLink');
+    }
 
-    if (state.notifyArmed && live.videoId && state.notifiedLiveVideoId !== live.videoId) {
-      state.notifiedLiveVideoId = live.videoId;
+    const alertKey = live.videoId || `bili-${biliLive.roomId}`;
+    if (state.notifyArmed && alertKey && state.notifiedLiveVideoId !== alertKey) {
+      state.notifiedLiveVideoId = alertKey;
       playRadarPing();
-      showToast(`🔴 ${t('liveNow')}: ${live.title || 'Stream started!'}`);
+      showToast(`🔴 ${t('liveNow')}: ${biliLive.title || live.title || 'Stream started!'}`);
       if ('Notification' in window && Notification.permission === 'granted') {
         new Notification(`🔴 IShowSpeed ${t('liveNow')}!`, {
-          body: live.title || 'Live IRL stream started on YouTube.'
+          body: (preferChinesePlatform ? biliLive.title : live.title) || 'Live IRL stream started.'
         });
       }
     }
@@ -1098,7 +1260,10 @@ function renderTelemetry(data) {
       els.streamCountdown.textContent = t('scheduled');
     }
     els.streamBannerTitle.textContent = live.title || 'Upcoming IShowSpeed Stream';
-    els.streamBannerLink.href = live.videoUrl || 'https://www.youtube.com/@IShowSpeed/live';
+    els.streamBannerLink.href = preferChinesePlatform
+      ? 'https://live.bilibili.com/1864382878'
+      : live.videoUrl || 'https://www.youtube.com/@IShowSpeed/live';
+    els.streamBannerLink.textContent = preferChinesePlatform ? t('biliLiveLink') : t('ytLiveLink');
   } else {
     els.livePill.classList.add('status-offline');
     els.livePillText.textContent = t('offlineStandby');
@@ -1107,7 +1272,10 @@ function renderTelemetry(data) {
     els.streamBannerTag.classList.remove('tag-live');
     els.streamCountdown.textContent = '';
     els.streamBannerTitle.textContent = t('standbyTitle');
-    els.streamBannerLink.href = 'https://www.youtube.com/@IShowSpeed/streams';
+    els.streamBannerLink.href = preferChinesePlatform
+      ? 'https://space.bilibili.com/3537121358908282'
+      : 'https://www.youtube.com/@IShowSpeed/streams';
+    els.streamBannerLink.textContent = preferChinesePlatform ? 'B站主页 ↗' : t('ytLiveLink');
     clearInterval(state.countdownTimer);
   }
 
@@ -1210,6 +1378,7 @@ function renderSightings(data) {
       const tier = getTier(conf);
       const meta = getTierMeta(s, conf, tier);
       const locS = trStop(s);
+      const media = getSightingMediaLinks(s, locS);
 
       htmlParts.push(`
         <article class="sighting-card tier-${tier}" data-id="${escapeHtml(s.id)}">
@@ -1228,18 +1397,19 @@ function renderSightings(data) {
           <div class="sc-landmark">${escapeHtml(locS.landmark || locS.title)}</div>
           ${locS.notes ? `<div class="sc-notes">${escapeHtml(locS.notes)}</div>` : ''}
           <div class="sc-footer">
-            <span style="display:flex;align-items:center;gap:6px">
+            <span style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               ${
-                isPlayableMediaUrl(s.proofUrl || '')
-                  ? `<button class="btn-watch-inline" data-watch-url="${escapeHtml(s.proofUrl)}" data-watch-title="${escapeHtml(locS.landmark || locS.title)}" data-watch-src="${extractBilibiliBvid(s.proofUrl || '') ? 'BILIBILI' : `YOUTUBE · ${escapeHtml(s.reporter || 'ISHOWSPEED')}`}">${escapeHtml(t('play'))}</button>`
+                media.playUrl
+                  ? `<button class="btn-watch-inline" data-watch-url="${escapeHtml(media.playUrl)}" data-watch-title="${escapeHtml(locS.landmark || locS.title)}" data-watch-src="${escapeHtml(media.playSrc)}">${escapeHtml(t('play'))}</button>`
                   : ''
               }
               <button class="btn-share-pin" data-share-id="${escapeHtml(s.id)}" title="Copy share link">🔗</button>
               ${
-                s.proofUrl
-                  ? `<a class="sc-proof" href="${escapeHtml(s.proofUrl)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">${escapeHtml(t('sourceLink'))}</a>`
+                media.primaryUrl
+                  ? `<a class="sc-proof" href="${escapeHtml(media.primaryUrl)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">${escapeHtml(media.primaryLabel)}</a>`
                   : `<span style="color: var(--muted)">${escapeHtml(t('bySpotter', s.reporter || 'Spotter'))}</span>`
               }
+              ${media.extraCnLinks}
             </span>
             <div class="vote-pill" onclick="event.stopPropagation()">
               <button
@@ -1737,6 +1907,18 @@ els.btnOpenPlayer.addEventListener('click', () => {
     return;
   }
   const live = state.data?.telemetry?.live;
+  const biliLive = state.data?.telemetry?.bilibiliLive;
+  if (state.lang === 'zh') {
+    if (biliLive?.isLive) {
+      openVideoDrawer(biliLive.url, biliLive.title || 'B站直播中', 'BILIBILI LIVE · ishowspeedsui');
+      return;
+    }
+    const firstCn = BILIBILI_CN_CLIPS[0];
+    if (firstCn) {
+      openVideoDrawer(firstCn.url, firstCn.title, firstCn.src);
+      return;
+    }
+  }
   if (live?.videoUrl && live.mode === 'live') {
     openVideoDrawer(live.videoUrl, live.title || 'IShowSpeed Live', 'YOUTUBE LIVE · ISHOWSPEED OFFICIAL');
   } else if (live?.videoUrl && live.mode === 'upcoming') {
