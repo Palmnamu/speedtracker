@@ -398,16 +398,17 @@ function renderQuickStrip() {
   const biliLive = state.data?.telemetry?.bilibiliLive;
   const items = [];
 
-  const biliLiveItem = biliLive?.isLive
-    ? {
-        id: `bili-live-${biliLive.roomId}`,
-        platform: 'bilibili_live',
-        chip: state.lang === 'zh' ? '🔴 B站正在直播' : '🔴 Bilibili Live',
-        title: biliLive.title || 'ishowspeedsui Bilibili Live',
-        src: 'BILIBILI LIVE · ishowspeedsui',
-        url: biliLive.url || 'https://live.bilibili.com/1864382878'
-      }
-    : null;
+  const biliLiveItem =
+    biliLive?.isLive || (state.lang === 'zh' && live?.mode === 'live')
+      ? {
+          id: `bili-live-${biliLive?.roomId || '1864382878'}`,
+          platform: 'bilibili_live',
+          chip: state.lang === 'zh' ? '🔴 B站直播间' : '🔴 Bilibili Live',
+          title: biliLive?.title || live?.title || 'ishowspeedsui Bilibili Live',
+          src: 'BILIBILI LIVE · ishowspeedsui',
+          url: biliLive?.url || 'https://live.bilibili.com/1864382878'
+        }
+      : null;
 
   const ytLiveItem =
     live && live.videoId && (live.mode === 'live' || live.mode === 'upcoming')
@@ -1208,16 +1209,22 @@ function renderTelemetry(data) {
 
   if (isAnyLive) {
     els.livePill.classList.add('status-live');
-    const useBili = (preferChinesePlatform && biliLive.isLive) || (live.mode !== 'live' && biliLive.isLive);
+    const useBili = preferChinesePlatform || (live.mode !== 'live' && biliLive.isLive);
 
     if (useBili) {
-      const pop = biliLive.online ? ` · ${(biliLive.online / 10000).toFixed(1)}万人气` : '';
+      const pop = biliLive.online
+        ? ` · ${(biliLive.online / 10000).toFixed(1)}万人气`
+        : live.concurrentViewers
+        ? ` · ${live.concurrentViewers.toLocaleString()} ${t('viewers')}`
+        : '';
       els.livePillText.textContent = `${t('liveNow')}${pop}`;
       els.streamBanner.classList.remove('hidden');
       els.streamBannerTag.textContent = '● B站正在直播';
       els.streamBannerTag.classList.add('tag-live');
       els.streamCountdown.textContent = biliLive.online
         ? `${(biliLive.online / 10000).toFixed(1)}万人气`
+        : live.concurrentViewers
+        ? `${live.concurrentViewers.toLocaleString()} ${t('watching')}`
         : t('onAir');
       els.streamBannerTitle.textContent = biliLive.title || live.title || 'ishowspeedsui 直播中';
       els.streamBannerLink.href = biliLive.url || 'https://live.bilibili.com/1864382878';
@@ -1909,8 +1916,12 @@ els.btnOpenPlayer.addEventListener('click', () => {
   const live = state.data?.telemetry?.live;
   const biliLive = state.data?.telemetry?.bilibiliLive;
   if (state.lang === 'zh') {
-    if (biliLive?.isLive) {
-      openVideoDrawer(biliLive.url, biliLive.title || 'B站直播中', 'BILIBILI LIVE · ishowspeedsui');
+    if (biliLive?.isLive || live?.mode === 'live') {
+      openVideoDrawer(
+        biliLive?.url || 'https://live.bilibili.com/1864382878',
+        biliLive?.title || live?.title || 'B站直播中',
+        'BILIBILI LIVE · ishowspeedsui'
+      );
       return;
     }
     const firstCn = BILIBILI_CN_CLIPS[0];
